@@ -215,7 +215,11 @@ func (c *Client) buildInteractionsRequestBody(req provider.Request) ([]byte, err
 			genCfg["top_p"] = *req.TopP
 		}
 	}
-	if lvl := mapGeminiThinkingLevel(cleanModel, req.ReasoningEffort); lvl != "" {
+	lvl, err := mapGeminiThinkingLevel(cleanModel, req.ReasoningEffort)
+	if err != nil {
+		return nil, err
+	}
+	if lvl != "" {
 		genCfg["thinking_level"] = strings.ToLower(lvl)
 	}
 

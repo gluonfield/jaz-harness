@@ -2,6 +2,8 @@ package gemini
 
 import (
 	"encoding/json"
+	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/gluonfield/jaz-harness/provider"
@@ -13,31 +15,26 @@ func isGemini4Model(model string) bool {
 	return strings.HasPrefix(norm, "gemini-4")
 }
 
-// mapGeminiThinkingLevel enforces Gemini 4 API constraints:
-//   - Gemini 4 returns HTTP 400 on thinkingLevel="MINIMAL"; clamp none/minimal -> "LOW".
-//   - Gemini 4 Neon/Hydrogen support "XHIGH" for xhigh/max; earlier models cap at "HIGH".
-func mapGeminiThinkingLevel(model, effort string) string {
-	norm := strings.ToLower(strings.TrimSpace(effort))
-	gem4 := isGemini4Model(model)
-	switch norm {
+func mapGeminiThinkingLevel(model, effort string) (string, error) {
+	level := strings.ToLower(strings.TrimSpace(effort))
+	switch level {
 	case "none", "minimal":
-		if gem4 {
-			return "LOW"
+		if isGemini4Model(model) {
+			return "LOW", nil
 		}
-		return "MINIMAL"
-	case "low":
-		return "LOW"
-	case "medium":
-		return "MEDIUM"
-	case "high":
-		return "HIGH"
+		return "MINIMAL", nil
+	case "low", "medium", "high":
+		return strings.ToUpper(level), nil
 	case "xhigh", "max":
-		if gem4 {
-			return "XHIGH"
+		if slices.Contains(schema.LookupModel("gemini", model).ReasoningEfforts, "xhigh") {
+			return "XHIGH", nil
 		}
-		return "HIGH"
+		if level == "xhigh" && isGemini4Model(model) {
+			return "", fmt.Errorf("gemini: model %q does not support xhigh", model)
+		}
+		return "HIGH", nil
 	default:
-		return ""
+		return "", nil
 	}
 }
 

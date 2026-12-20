@@ -157,7 +157,11 @@ func (c *Client) buildRequestBody(req provider.Request) ([]byte, error) {
 		}
 	}
 	thinkingCfg := map[string]any{"includeThoughts": true}
-	if level := mapGeminiThinkingLevel(req.Model, req.ReasoningEffort); level != "" {
+	level, err := mapGeminiThinkingLevel(req.Model, req.ReasoningEffort)
+	if err != nil {
+		return nil, err
+	}
+	if level != "" {
 		thinkingCfg["thinkingLevel"] = level
 	}
 	genCfg["thinkingConfig"] = thinkingCfg

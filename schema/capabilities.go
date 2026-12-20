@@ -42,7 +42,7 @@ func (m ModelSpec) forRoute(route string) ModelSpec {
 	case "gemini", "vertex", "vertex_gemini", "vertex_interactions", "antigravity_oauth":
 		if m.Provider == "gemini" {
 			m.ReasoningEfforts = []string{"low", "medium", "high"}
-			if strings.HasPrefix(m.ID, "gemini-4-") {
+			if m.ID == "gemini-4-neon" || m.ID == "gemini-4-hydrogen" {
 				m.ReasoningEfforts = append(m.ReasoningEfforts, "xhigh")
 			}
 		}
