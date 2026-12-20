@@ -734,7 +734,7 @@ func TestGemini4VertexV1Beta1CombinedToolsSignaturesAndRelay(t *testing.T) {
 
 	// Canonical replay drops unbound signatures and allows explicit cachedContent on Gemini 2.5.
 	_, err = p.Stream(context.Background(), provider.Request{
-		Model:             "gemini-2.5-pro",
+		Model:             "gemini-2.5-flash",
 		CachedContentName: "projects/proj-1/locations/us-central1/cachedContents/cc_25",
 		Messages: []schema.Message{
 			{

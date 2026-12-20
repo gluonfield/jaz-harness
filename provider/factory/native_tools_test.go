@@ -450,7 +450,7 @@ func TestGeminiMultimodalToolResponseInteractionsAndImageGen(t *testing.T) {
 		switch {
 		case strings.Contains(r.URL.Path, ":generateContent"):
 			imgGenBody = string(body)
-			if !strings.Contains(r.URL.Path, "/models/"+gemini.DefaultImageModel+":generateContent") {
+			if !strings.Contains(r.URL.Path, "/models/gemini-nano-banana-3:generateContent") {
 				t.Errorf("unexpected gemini default image path: %s", r.URL.Path)
 			}
 			w.Header().Set("Content-Type", "application/json")

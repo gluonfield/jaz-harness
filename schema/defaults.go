@@ -13,7 +13,7 @@ const (
 	DefaultGrokModel          = "grok-4.7"
 	DefaultGrokImageModel     = "grok-imagine-image-2.0"
 	DefaultGeminiModel        = "gemini-4-neon"
-	DefaultGeminiImageModel   = "gemini-nano-banana-2.1"
+	DefaultGeminiImageModel   = "gemini-nano-banana-3"
 	DefaultMetaModel          = "Llama-4-Maverick-17B-128E-Instruct-FP8"
 	DefaultOpenRouterModel    = "openai/gpt-6.2-sol"
 	DefaultBedrockOpenAIModel = "openai.gpt-oss-120b"
@@ -70,19 +70,19 @@ var builtinProviderDefaults = []ProviderModelDefaults{
 		Provider:          "gemini",
 		DefaultModel:      DefaultGeminiModel,
 		DefaultImageModel: DefaultGeminiImageModel,
-		UpstreamBasis:     "Antigravity/Gemini 4 balanced coding flagship (gemini-4-neon) + Google AI GA image model (gemini-nano-banana-2.1)",
+		UpstreamBasis:     "Antigravity/Gemini 4 balanced coding flagship (gemini-4-neon) + Google AI image model (" + DefaultGeminiImageModel + ")",
 	},
 	{
 		Provider:          "vertex",
 		DefaultModel:      DefaultGeminiModel,
 		DefaultImageModel: DefaultGeminiImageModel,
-		UpstreamBasis:     "Antigravity/Vertex Gemini 4 balanced coding flagship (gemini-4-neon) + Vertex AI GA image model (gemini-nano-banana-2.1)",
+		UpstreamBasis:     "Antigravity/Vertex Gemini 4 balanced coding flagship (gemini-4-neon) + Vertex AI image model (" + DefaultGeminiImageModel + ")",
 	},
 	{
 		Provider:          "vertex_interactions",
 		DefaultModel:      DefaultGeminiModel,
 		DefaultImageModel: DefaultGeminiImageModel,
-		UpstreamBasis:     "Vertex v1beta1 Interactions API Gemini 4 flagship (gemini-4-neon) + Vertex AI GA image model (gemini-nano-banana-2.1)",
+		UpstreamBasis:     "Vertex v1beta1 Interactions API Gemini 4 flagship (gemini-4-neon) + Vertex AI image model (" + DefaultGeminiImageModel + ")",
 	},
 	{
 		Provider:      "meta",

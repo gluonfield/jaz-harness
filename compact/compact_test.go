@@ -217,8 +217,8 @@ func TestAutoCompactThresholdRecipeAndOverrides(t *testing.T) {
 			t.Fatalf("%s threshold = %d, want 450000", m, got)
 		}
 	}
-	// 1M Gemini 4 / 3.5 and 1M/2M Grok models stay capped at 400k; 500k Grok 4.7/4.6 use 85% (425k); 256k Grok 4/build use 85% (217.6k).
-	for _, m := range []string{"google/gemini-4-neon", "google/gemini-4-carbon", "gemini-4-hydrogen", "gemini-3.5-flash-lite"} {
+	// 1M Gemini and 1M/2M Grok models stay capped at 400k; 500k Grok 4.7/4.6 use 85% (425k); 256k Grok 4/build use 85% (217.6k).
+	for _, m := range []string{"google/gemini-helium", "google/gemini-4-neon", "google/gemini-4-carbon", "gemini-4-hydrogen", "gemini-3.5-flash-lite"} {
 		if got := eng.ResolveAutoCompactThreshold(schema.LookupModel("vertex", m)); got != 400_000 {
 			t.Fatalf("%s threshold = %d, want 400000", m, got)
 		}

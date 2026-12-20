@@ -159,3 +159,45 @@ func TestGenerateContentReplay(t *testing.T) {
 		})
 	}
 }
+
+func TestImportedCallSignatures(t *testing.T) {
+	for model, want := range map[string]bool{
+		"gemini-2.5-flash":              false,
+		"google/gemini-3.1-pro-preview": true,
+		"gemini-3.8-flash":              true,
+		"google/gemini-helium@001":      true,
+	} {
+		messages := []schema.Message{{Role: schema.RoleAssistant, Blocks: []schema.ContentBlock{
+			{Type: schema.BlockToolCall, CallID: "a", Name: "lookup"},
+			{Type: schema.BlockToolCall, CallID: "b", Name: "lookup"},
+		}}}
+		body, err := New(Config{}).buildRequestBody(provider.Request{Model: model, Messages: messages})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var sent struct {
+			Contents []struct {
+				Role  string
+				Parts []struct{ ThoughtSignature string }
+			}
+		}
+		if err := json.Unmarshal(body, &sent); err != nil {
+			t.Fatal(err)
+		}
+		var signatures []string
+		for _, content := range sent.Contents {
+			if content.Role == "model" {
+				for _, part := range content.Parts {
+					signatures = append(signatures, part.ThoughtSignature)
+				}
+			}
+		}
+		first := ""
+		if want {
+			first = "skip_thought_signature_validator"
+		}
+		if len(signatures) != 2 || signatures[0] != first || signatures[1] != "" {
+			t.Errorf("%s: imported signatures = %q, want [%q, empty]", model, signatures, first)
+		}
+	}
+}

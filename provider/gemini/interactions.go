@@ -203,24 +203,10 @@ func (c *Client) buildInteractionsRequestBody(req provider.Request) ([]byte, err
 		tools = append(tools, buildGeminiFunction(def, SurfaceInteractions))
 	}
 
-	genCfg := map[string]any{}
-	if req.MaxOutputTokens > 0 {
-		genCfg["max_output_tokens"] = schema.LookupModel(c.ID(), req.Model).OutputLimit(req.MaxOutputTokens)
-	}
-	if !isGemini4Model(cleanModel) {
-		if req.Temperature != nil {
-			genCfg["temperature"] = *req.Temperature
-		}
-		if req.TopP != nil {
-			genCfg["top_p"] = *req.TopP
-		}
-	}
-	lvl, err := mapGeminiThinkingLevel(cleanModel, req.ReasoningEffort)
+	spec := schema.LookupModel("gemini", cleanModel)
+	genCfg, err := generationConfig(req, spec, SurfaceInteractions)
 	if err != nil {
 		return nil, err
-	}
-	if lvl != "" {
-		genCfg["thinking_level"] = strings.ToLower(lvl)
 	}
 
 	payload := map[string]any{
@@ -262,7 +248,7 @@ func parseInteractionsSSE(r io.Reader, providerID, fallbackModel, namespace stri
 		stopReason        = "completed"
 		continuationToken string
 		usage             schema.Usage
-		input             geminiUsageInput
+		counters          usageCounters
 		sawDone           bool
 		steps             = make(map[int]*interactionStepAcc)
 		completedSteps    []json.RawMessage
@@ -318,7 +304,7 @@ func parseInteractionsSSE(r io.Reader, providerID, fallbackModel, namespace stri
 				model = ev.Interaction.Model
 			}
 			if u := ev.Interaction.Usage; u != nil {
-				input.apply(&usage, u.TotalInputTokens, u.TotalToolUseTokens, u.TotalCachedTokens, u.TotalOutputTokens, u.TotalThoughtTokens, u.TotalTokens)
+				counters.apply(&usage, u.TotalInputTokens, u.TotalToolUseTokens, u.TotalCachedTokens, u.TotalOutputTokens, u.TotalThoughtTokens, u.TotalTokens)
 			}
 		}
 		switch ev.EventType {

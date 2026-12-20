@@ -2,41 +2,11 @@ package gemini
 
 import (
 	"encoding/json"
-	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/gluonfield/jaz-harness/provider"
 	"github.com/gluonfield/jaz-harness/schema"
 )
-
-func isGemini4Model(model string) bool {
-	norm := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(model), "google/"))
-	return strings.HasPrefix(norm, "gemini-4")
-}
-
-func mapGeminiThinkingLevel(model, effort string) (string, error) {
-	level := strings.ToLower(strings.TrimSpace(effort))
-	switch level {
-	case "none", "minimal":
-		if isGemini4Model(model) {
-			return "LOW", nil
-		}
-		return "MINIMAL", nil
-	case "low", "medium", "high":
-		return strings.ToUpper(level), nil
-	case "xhigh", "max":
-		if slices.Contains(schema.LookupModel("gemini", model).ReasoningEfforts, "xhigh") {
-			return "XHIGH", nil
-		}
-		if level == "xhigh" && isGemini4Model(model) {
-			return "", fmt.Errorf("gemini: model %q does not support xhigh", model)
-		}
-		return "HIGH", nil
-	default:
-		return "", nil
-	}
-}
 
 // buildGeminiContents constructs Gemini generateContent `contents[]`.
 // On same-provider turns, NativeEnvelope replays original `parts` verbatim
@@ -44,7 +14,7 @@ func mapGeminiThinkingLevel(model, effort string) (string, error) {
 // thoughtSignature fields). On canonical fallback replay, thoughtSignature is
 // placed ONLY on the first parallel functionCall part (duplicating onto sibling
 // functionCall parts returns HTTP 400 on Gemini 4) and on text parts.
-func buildGeminiContents(msgs []schema.Message, wireFormat string) []any {
+func buildGeminiContents(msgs []schema.Message, requiresCallSignature bool) []any {
 	history := make(geminiHistory, 0, len(msgs))
 	calls := make(map[string]geminiCall)
 
@@ -55,14 +25,14 @@ func buildGeminiContents(msgs []schema.Message, wireFormat string) []any {
 			}
 		}
 		var contents []geminiContent
-		if m.Native != nil && m.Native.WireFormat == wireFormat {
+		if m.Native != nil && m.Native.WireFormat == WireFormat {
 			contents = nativeGeminiContents(m.Native.RawItems, calls)
 			if m.Native.Continued {
 				contents = joinGeminiModelFragments(contents)
 			}
 		}
 		if len(contents) == 0 {
-			contents = canonicalGeminiContents(m, wireFormat, calls)
+			contents = canonicalGeminiContents(m, requiresCallSignature, calls)
 		}
 		history.appendMessage(contents)
 	}
@@ -75,14 +45,14 @@ type geminiCall struct {
 	order int
 }
 
-func canonicalGeminiContents(m schema.Message, wireFormat string, calls map[string]geminiCall) []geminiContent {
+func canonicalGeminiContents(m schema.Message, requiresCallSignature bool, calls map[string]geminiCall) []geminiContent {
 	role := "user"
 	if m.Role == schema.RoleAssistant {
 		role = "model"
 	}
 	var parts []any
 	var results []geminiResult
-	attachedFirstFuncSig := false
+	firstCall := true
 
 	for _, b := range m.Blocks {
 		switch b.Type {
@@ -117,9 +87,14 @@ func canonicalGeminiContents(m schema.Message, wireFormat string, calls map[stri
 				fc["id"] = b.CallID
 			}
 			part := map[string]any{"functionCall": fc}
-			if b.ThoughtSignBlob != "" && !attachedFirstFuncSig {
-				part["thoughtSignature"] = b.ThoughtSignBlob
-				attachedFirstFuncSig = true
+			if firstCall {
+				firstCall = false
+				if b.ThoughtSignBlob != "" {
+					part["thoughtSignature"] = b.ThoughtSignBlob
+				} else if requiresCallSignature && m.Role == schema.RoleAssistant && m.Native == nil {
+					// Google's migration signature is for the first imported call only.
+					part["thoughtSignature"] = "skip_thought_signature_validator"
+				}
 			}
 			parts = append(parts, part)
 		case schema.BlockToolResult:
@@ -154,7 +129,7 @@ func canonicalGeminiContents(m schema.Message, wireFormat string, calls map[stri
 				order: call.order,
 			})
 		case schema.BlockHostedToolCall, schema.BlockHostedToolResult:
-			if len(b.ProviderOpaque) > 0 && m.Native != nil && m.Native.WireFormat == wireFormat {
+			if len(b.ProviderOpaque) > 0 && m.Native != nil && m.Native.WireFormat == WireFormat {
 				var obj map[string]any
 				if json.Unmarshal(b.ProviderOpaque, &obj) == nil && obj != nil {
 					parts = append(parts, obj)
@@ -284,24 +259,4 @@ func buildGeminiToolConfig(tc *schema.ToolChoice, combineServerAndFunctions bool
 		return nil
 	}
 	return out
-}
-
-// Gemini 3+ validates the first call in an active parallel batch. Google
-// defines this migration signature for imported calls with no usable signature.
-func addCanonicalCallSignatures(model string, messages []schema.Message) {
-	model = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(model), "google/"))
-	if !strings.HasPrefix(model, "gemini-3") && !strings.HasPrefix(model, "gemini-4") {
-		return
-	}
-	for _, message := range messages {
-		if message.Role != schema.RoleAssistant || message.Native != nil {
-			continue
-		}
-		for i := range message.Blocks {
-			if message.Blocks[i].Type == schema.BlockToolCall {
-				message.Blocks[i].ThoughtSignBlob = "skip_thought_signature_validator"
-				break
-			}
-		}
-	}
 }

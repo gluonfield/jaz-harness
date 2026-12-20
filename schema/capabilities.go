@@ -2,6 +2,12 @@ package schema
 
 import "strings"
 
+// GeminiThinkingLevels lists the native API vocabulary in increasing order.
+// A model can support a narrower range.
+func GeminiThinkingLevels() []string {
+	return []string{"minimal", "low", "medium", "high", "xhigh"}
+}
+
 // forRoute resolves only catalogued models. Gate native extensions on a
 // verified wire protocol, including when a gateway uses a vendor model ID.
 func (m ModelSpec) forRoute(route string) ModelSpec {
@@ -40,11 +46,15 @@ func (m ModelSpec) forRoute(route string) ModelSpec {
 		}
 		m.SupportsNativeToolSearch = route != "claude_oauth"
 	case "gemini", "vertex", "vertex_gemini", "vertex_interactions", "antigravity_oauth":
-		if m.Provider == "gemini" {
-			m.ReasoningEfforts = []string{"low", "medium", "high"}
-			if m.ID == "gemini-4-neon" || m.ID == "gemini-4-hydrogen" {
-				m.ReasoningEfforts = append(m.ReasoningEfforts, "xhigh")
-			}
+		if m.Provider != "gemini" {
+			break
+		}
+		m.ReasoningEfforts = []string{"low", "medium", "high"}
+		switch m.ID {
+		case "gemini-helium":
+			m.ReasoningEfforts = GeminiThinkingLevels()
+		case "gemini-4-neon", "gemini-4-hydrogen":
+			m.ReasoningEfforts = append(m.ReasoningEfforts, "xhigh")
 		}
 	case "grok", "xai":
 		if m.Provider == "grok" {

@@ -125,8 +125,8 @@ func (c *Client) buildRequestBody(req provider.Request) ([]byte, error) {
 		return nil, errors.New("gemini: model is required")
 	}
 
-	gem4 := isGemini4Model(req.Model)
-	contents := buildGeminiContents(req.Messages, WireFormat)
+	spec := schema.LookupModel("gemini", req.Model)
+	contents := buildGeminiContents(req.Messages, spec.Gemini != schema.Gemini25)
 	payload := map[string]any{
 		"contents": contents,
 	}
@@ -137,34 +137,14 @@ func (c *Client) buildRequestBody(req provider.Request) ([]byte, error) {
 		}
 		payload["systemInstruction"] = map[string]any{"parts": parts}
 	}
-	// Explicit cachedContent is supported on Gemini 2.5/3 regional only;
-	// Gemini 4 uses implicit/durable prefix caching and rejects explicit handles.
-	if !gem4 && strings.TrimSpace(req.CachedContentName) != "" {
+	if spec.Gemini != schema.Gemini4 && strings.TrimSpace(req.CachedContentName) != "" {
 		payload["cachedContent"] = strings.TrimSpace(req.CachedContentName)
 	}
 
-	genCfg := map[string]any{}
-	if req.MaxOutputTokens > 0 {
-		genCfg["maxOutputTokens"] = schema.LookupModel(c.ID(), req.Model).OutputLimit(req.MaxOutputTokens)
-	}
-	// Gemini 4 recommends omitting temperature and topP for thinking models.
-	if !gem4 {
-		if req.Temperature != nil {
-			genCfg["temperature"] = *req.Temperature
-		}
-		if req.TopP != nil {
-			genCfg["topP"] = *req.TopP
-		}
-	}
-	thinkingCfg := map[string]any{"includeThoughts": true}
-	level, err := mapGeminiThinkingLevel(req.Model, req.ReasoningEffort)
+	genCfg, err := generationConfig(req, spec, SurfaceGenerateContent)
 	if err != nil {
 		return nil, err
 	}
-	if level != "" {
-		thinkingCfg["thinkingLevel"] = level
-	}
-	genCfg["thinkingConfig"] = thinkingCfg
 	payload["generationConfig"] = genCfg
 
 	tools, hasFunctions, hasHosted := buildGeminiTools(req.Tools, req.HostedTools)
@@ -257,9 +237,6 @@ func (c *Client) Stream(ctx context.Context, req provider.Request, emit provider
 	}
 	wireReq := req
 	wireReq.Messages = provider.ScopeHistory(req.Messages, scope)
-	if c.cfg.Surface == SurfaceGenerateContent {
-		addCanonicalCallSignatures(req.Model, wireReq.Messages)
-	}
 	body, err := build(wireReq)
 	if err != nil {
 		return out, err
@@ -296,7 +273,7 @@ func parseGeminiSSE(r io.Reader, providerID, fallbackModel, namespace string, em
 		stopReason        string
 		continuationToken string
 		usage             schema.Usage
-		input             geminiUsageInput
+		counters          usageCounters
 		citations         []schema.Citation
 		seenCits          = map[string]bool{}
 	)
@@ -362,7 +339,7 @@ func parseGeminiSSE(r io.Reader, providerID, fallbackModel, namespace string, em
 		}
 		if chunk.UsageMetadata != nil {
 			u := chunk.UsageMetadata
-			input.apply(&usage, u.PromptTokenCount, u.ToolUsePromptTokenCount, u.CachedContentTokenCount, u.CandidatesTokenCount, u.ThoughtsTokenCount, u.TotalTokenCount)
+			counters.apply(&usage, u.PromptTokenCount, u.ToolUsePromptTokenCount, u.CachedContentTokenCount, u.CandidatesTokenCount, u.ThoughtsTokenCount, u.TotalTokenCount)
 		}
 		if chunk.Error != nil {
 			return errors.New(chunk.Error.Message)

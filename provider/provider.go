@@ -76,7 +76,7 @@ type Request struct {
 	Temperature          *float64
 	TopP                 *float64
 	CacheKey             string
-	CachedContentName    string // Gemini 2.5/3 explicit cachedContents resource name (omitted on Gemini 4)
+	CachedContentName    string // Explicit Gemini cache handle, omitted for implicit-only models
 	EnableNativeCache    bool
 	NativeToolSearch     bool              // Anthropic native defer_loading + tool_search_tool_bm25
 	Compaction           *CompactionConfig // Provider-native server-side compaction (Anthropic / OpenAI)
@@ -93,7 +93,7 @@ type Response struct {
 	Native             *schema.NativeEnvelope
 	Usage              schema.Usage
 	StopReason         string
-	ContinuationToken  string // Gemini 4 long-decode continuation token when status requires continuation
+	ContinuationToken  string // Gemini long-decode continuation token when status requires continuation
 }
 
 // IsOutputLimit identifies an explicit generation limit, the only truncation

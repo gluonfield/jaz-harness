@@ -4,6 +4,15 @@ import "strings"
 
 const OpenAIAstra63Model = "gpt-6.3-astra"
 
+// GeminiProtocol identifies the native wire rules, independent of the model's name.
+type GeminiProtocol uint8
+
+const (
+	Gemini25 GeminiProtocol = iota + 1 // Explicit cache and sampling, optional call signatures.
+	Gemini3                            // Signed function calls.
+	Gemini4                            // Signed calls, implicit caching and model-defined thinking levels.
+)
+
 type ModelSpec struct {
 	ID                       string   `json:"id"`
 	Provider                 string   `json:"provider"`
@@ -21,6 +30,8 @@ type ModelSpec struct {
 	InputCostPerMillion      float64  `json:"input_cost_per_million"`
 	CachedCostPerMillion     float64  `json:"cached_cost_per_million"`
 	OutputCostPerMillion     float64  `json:"output_cost_per_million"`
+
+	Gemini GeminiProtocol `json:"-"`
 }
 
 // AutoCompactThreshold returns the quality-tuned default auto-compaction
@@ -90,10 +101,11 @@ func anthropicSpec(id string, ctx int64, maxOut int, frac float64, limit int64, 
 	}
 }
 
-func geminiSpec(id string, inCost, cachedCost, outCost float64) ModelSpec {
+func geminiSpec(id string, protocol GeminiProtocol, inCost, cachedCost, outCost float64) ModelSpec {
 	return ModelSpec{
 		ID:                    id,
 		Provider:              "gemini",
+		Gemini:                protocol,
 		ContextWindow:         1_048_576,
 		MaxOutputTokens:       65_536,
 		AutoCompactFraction:   0.80,
@@ -165,14 +177,14 @@ var builtinModelSpecs = []ModelSpec{
 	anthropicSpec("claude-haiku-4-5", 200_000, 64_000, 0.85, 165_000, 1.00, 0.10, 5.00),
 
 	// Google Gemini (Vertex AI & Gemini API; 1M models compact at 400k by default)
-	geminiSpec("gemini-4-carbon", 3.00, 0.30, 15.00),
-	geminiSpec("gemini-4-neon", 3.00, 0.30, 15.00),
-	geminiSpec("gemini-4-hydrogen", 1.50, 0.15, 7.50),
-	geminiSpec("gemini-4-argon", 3.00, 0.30, 15.00),
-	geminiSpec("gemini-3.5-flash-lite", 0.30, 0.03, 2.50),
-	geminiSpec("gemini-3.1-pro", 2.00, 0.20, 12.00),
-	geminiSpec("gemini-2.5-pro", 1.25, 0.31, 10.00),
-	geminiSpec("gemini-2.5-flash", 0.30, 0.075, 2.50),
+	geminiSpec("gemini-helium", Gemini4, 1.50, 0.075, 7.50),
+	geminiSpec("gemini-4-carbon", Gemini4, 3.00, 0.30, 15.00),
+	geminiSpec("gemini-4-neon", Gemini4, 3.00, 0.30, 15.00),
+	geminiSpec("gemini-4-hydrogen", Gemini4, 1.50, 0.15, 7.50),
+	geminiSpec("gemini-4-argon", Gemini4, 3.00, 0.30, 15.00),
+	geminiSpec("gemini-3.5-flash-lite", Gemini3, 0.30, 0.03, 2.50),
+	geminiSpec("gemini-3.1-pro", Gemini3, 2.00, 0.20, 12.00),
+	geminiSpec("gemini-2.5-flash", Gemini25, 0.30, 0.075, 2.50),
 
 	// xAI / Grok (Grok CLI defaults to 85% of context window; 1M/2M models capped at 400k by default)
 	grokSpec("grok-4.7", 500_000, 425_000, 2.00, 0.50, 6.00),
@@ -262,7 +274,8 @@ func fallbackModelSpec(providerName, modelID, norm string) ModelSpec {
 		spec.Provider = providerName
 		return spec
 	case strings.Contains(norm, "gemini") || strings.Contains(p, "gemini") || p == "vertex":
-		spec := geminiSpec(modelID, 1.25, 0.31, 10.00)
+		// Unlisted models still need a signature for imported tool calls.
+		spec := geminiSpec(modelID, Gemini3, 1.25, 0.31, 10.00)
 		spec.Provider = providerName
 		return spec
 	case strings.Contains(norm, "grok") || p == "grok" || p == "xai":
