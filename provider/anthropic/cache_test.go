@@ -100,8 +100,8 @@ func TestClaudeUsageSnapshotsAndCompactionIterations(t *testing.T) {
 		usage.CacheCreation1hTokens != 20 || usage.CacheCreation5mTokens != 10 || acc.contextInputTokens() != 90 {
 		t.Fatalf("iteration usage or context size: %+v / %d", usage, acc.contextInputTokens())
 	}
-	spec := schema.ModelSpec{InputCostPerMillion: 3, CachedCostPerMillion: 0.3, OutputCostPerMillion: 15}
-	const expectedCost = (180*3 + 50*0.3 + 10*3*1.25 + 20*3*2 + 30*15) / 1e6
+	spec := schema.LookupModel("anthropic", "claude-opus-5-6")
+	const expectedCost = (180*4 + 50*0.20 + 10*5 + 20*8 + 30*20) / 1e6
 	if cost := spec.EstimateCostUSD(usage); math.Abs(cost-expectedCost) > 1e-12 {
 		t.Fatalf("cost %.12f, want %.12f", cost, expectedCost)
 	}

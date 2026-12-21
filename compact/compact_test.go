@@ -197,7 +197,7 @@ func TestAutoCompactThresholdRecipeAndOverrides(t *testing.T) {
 	eng := NewEngine(Config{})
 
 	// 1M Anthropic / Fable models intentionally compact well below 1M (380k).
-	for _, m := range []string{"claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2", "claude-sonnet-4-5", "anthropic/claude-opus-4-5"} {
+	for _, m := range []string{"claude-opus-5-6", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2", "claude-sonnet-4-5", "anthropic/claude-opus-4-5"} {
 		spec := schema.LookupModel("anthropic", m)
 		if got := eng.ResolveAutoCompactThreshold(spec); got != 380_000 {
 			t.Fatalf("%s default auto-compact threshold = %d, want 380000", m, got)

@@ -643,7 +643,7 @@ func TestProviderDefaultModelConstantsAndImageParameterHandling(t *testing.T) {
 		"codex":               openai.DefaultModel,
 		"anthropic":           anthropic.DefaultModel,
 		"vertex_anthropic":    anthropic.DefaultModel,
-		"bedrock_anthropic":   anthropic.DefaultModel,
+		"bedrock_anthropic":   anthropic.DefaultBedrockModel,
 		"grok":                grok.DefaultModel,
 		"xai":                 grok.DefaultModel,
 		"gemini":              gemini.DefaultModel,

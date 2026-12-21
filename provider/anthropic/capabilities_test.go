@@ -17,6 +17,7 @@ func TestAnthropicCapabilitiesAndOutputCaps(t *testing.T) {
 		limit, expected         int
 		search, budget          bool
 	}{
+		{"claude-opus-5-6", "max", "adaptive", 500000, 128000, true, true},
 		{"claude-opus-5-5", "xhigh", "adaptive", 500000, 128000, true, true},
 		{"claude-sonnet-4-6", "high", "adaptive", 4096, 4096, true, false},
 		{"claude-opus-4-1", "high", "enabled", 2048, 2048, false, false},
@@ -64,5 +65,18 @@ func TestNullNativeCompactionCannotShadowCanonicalSummary(t *testing.T) {
 	}}, WireFormat)
 	if len(messages) != 1 || messages[0].Role != "user" || messages[0].Content[0]["text"] != "readable summary" {
 		t.Fatalf("invalid replay: %+v", messages)
+	}
+}
+
+func TestOpus56RejectsForcedToolChoice(t *testing.T) {
+	client := New(Config{})
+	for _, mode := range []string{"tool", "required"} {
+		_, _, err := client.buildRequestBody(provider.Request{
+			Model:      "claude-opus-5-6",
+			ToolChoice: &schema.ToolChoice{Mode: mode, Name: "lookup"},
+		})
+		if err == nil {
+			t.Errorf("sent unsupported %q choice", mode)
+		}
 	}
 }

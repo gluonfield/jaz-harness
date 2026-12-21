@@ -6,17 +6,18 @@ import "strings"
 // Every provider package re-exports these exact constants so compile-time
 // single-source-of-truth parity is guaranteed across schema and provider clients.
 const (
-	DefaultOpenAIModel        = "gpt-6.2-sol"
-	DefaultOpenAIImageModel   = "gpt-image-2.6-sunburst"
-	DefaultCodexImageModel    = "gpt-image-2"
-	DefaultAnthropicModel     = "claude-opus-5-5"
-	DefaultGrokModel          = "grok-4.7"
-	DefaultGrokImageModel     = "grok-imagine-image-2.0"
-	DefaultGeminiModel        = "gemini-4-neon"
-	DefaultGeminiImageModel   = "gemini-nano-banana-3"
-	DefaultMetaModel          = "Llama-4-Maverick-17B-128E-Instruct-FP8"
-	DefaultOpenRouterModel    = "openai/gpt-6.2-sol"
-	DefaultBedrockOpenAIModel = "openai.gpt-oss-120b"
+	DefaultOpenAIModel           = "gpt-6.2-sol"
+	DefaultOpenAIImageModel      = "gpt-image-2.6-sunburst"
+	DefaultCodexImageModel       = "gpt-image-2"
+	DefaultAnthropicModel        = ClaudeOpus56Model
+	DefaultBedrockAnthropicModel = "global.anthropic." + DefaultAnthropicModel
+	DefaultGrokModel             = "grok-4.7"
+	DefaultGrokImageModel        = "grok-imagine-image-2.0"
+	DefaultGeminiModel           = "gemini-4-neon"
+	DefaultGeminiImageModel      = "gemini-nano-banana-3"
+	DefaultMetaModel             = "Llama-4-Maverick-17B-128E-Instruct-FP8"
+	DefaultOpenRouterModel       = "openai/gpt-6.2-sol"
+	DefaultBedrockOpenAIModel    = "openai.gpt-oss-120b"
 )
 
 type ProviderModelDefaults struct {
@@ -48,17 +49,17 @@ var builtinProviderDefaults = []ProviderModelDefaults{
 	{
 		Provider:      "anthropic",
 		DefaultModel:  DefaultAnthropicModel,
-		UpstreamBasis: "Claude Code cc catalog default + Anthropic API flagship (claude-opus-5-5)",
+		UpstreamBasis: "Claude Code opus alias on the Anthropic API",
 	},
 	{
 		Provider:      "vertex_anthropic",
 		DefaultModel:  DefaultAnthropicModel,
-		UpstreamBasis: "Claude Code provider_alias_targets.opus.per_provider.vertex (claude-opus-5-5)",
+		UpstreamBasis: "Claude Code opus alias on Vertex AI",
 	},
 	{
 		Provider:      "bedrock_anthropic",
-		DefaultModel:  DefaultAnthropicModel,
-		UpstreamBasis: "Claude Code provider_alias_targets.opus.per_provider.bedrock (claude-opus-5-5)",
+		DefaultModel:  DefaultBedrockAnthropicModel,
+		UpstreamBasis: "Amazon Bedrock global inference profile for Claude Code opus",
 	},
 	{
 		Provider:          "grok",
@@ -111,6 +112,8 @@ func ProviderDefaults() []ProviderModelDefaults {
 
 func normalizeProviderKey(providerName string) string {
 	switch strings.ToLower(strings.TrimSpace(providerName)) {
+	case "claude_oauth":
+		return "anthropic"
 	case "codex":
 		return "codex_oauth"
 	case "xai":

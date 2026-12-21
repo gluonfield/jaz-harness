@@ -22,6 +22,7 @@ import (
 const (
 	DefaultBaseURL       = "https://api.anthropic.com"
 	DefaultModel         = schema.DefaultAnthropicModel
+	DefaultBedrockModel  = schema.DefaultBedrockAnthropicModel
 	DefaultAPIVersion    = "2023-06-01"
 	VertexAPIVersion     = "vertex-2023-10-16"
 	BedrockAPIVersion    = "bedrock-2023-05-31"
@@ -176,6 +177,9 @@ func (c *Client) buildRequestBody(req provider.Request) ([]byte, []string, error
 	maxTokens := spec.OutputLimit(req.MaxOutputTokens)
 	effort := strings.ToLower(strings.TrimSpace(req.ReasoningEffort))
 	forcedTool := req.ToolChoice != nil && (req.ToolChoice.Mode == "required" || req.ToolChoice.Mode == "tool")
+	if forcedTool && spec.RequiresThinking {
+		return nil, nil, fmt.Errorf("anthropic: %s does not support forced tool choice", req.Model)
+	}
 	if forcedTool || effort == "none" {
 		effort = ""
 	}

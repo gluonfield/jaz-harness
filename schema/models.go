@@ -2,7 +2,10 @@ package schema
 
 import "strings"
 
-const OpenAIAstra63Model = "gpt-6.3-astra"
+const (
+	OpenAIAstra63Model = "gpt-6.3-astra"
+	ClaudeOpus56Model  = "claude-opus-5-6"
+)
 
 // GeminiProtocol identifies the native wire rules, independent of the model's name.
 type GeminiProtocol uint8
@@ -21,6 +24,7 @@ type ModelSpec struct {
 	AutoCompactFraction      float64  `json:"auto_compact_fraction"`
 	AutoCompactTokenLimit    int64    `json:"auto_compact_token_limit,omitempty"`
 	AdaptiveThinking         bool     `json:"adaptive_thinking,omitempty"`
+	RequiresThinking         bool     `json:"requires_thinking,omitempty"`
 	SupportsTaskBudget       bool     `json:"supports_task_budget,omitempty"`
 	ReasoningEfforts         []string `json:"reasoning_efforts,omitempty"`
 	SupportsReasoning        bool     `json:"supports_reasoning"`
@@ -161,6 +165,7 @@ var builtinModelSpecs = []ModelSpec{
 
 	// Anthropic (direct, Vertex Anthropic, Bedrock Anthropic)
 	// 1M models intentionally compact around 380k (matching Claude Code 400k window override minus reserve).
+	anthropicSpec(ClaudeOpus56Model, 1_000_000, 128_000, 0.82, 380_000, 4.00, 0.20, 20.00),
 	anthropicSpec("claude-opus-5-5", 1_000_000, 128_000, 0.82, 380_000, 4.00, 0.20, 20.00),
 	anthropicSpec("claude-sonnet-5-5", 1_000_000, 128_000, 0.82, 380_000, 2.00, 0.10, 10.00),
 	anthropicSpec("claude-haiku-5-5", 1_000_000, 128_000, 0.82, 380_000, 0.10, 0.01, 0.50),

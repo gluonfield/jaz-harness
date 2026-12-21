@@ -422,7 +422,7 @@ func TestAnthropicNativeCompactionEndToEnd(t *testing.T) {
 		if n == 1 {
 			firstBeta = r.Header.Get("anthropic-beta")
 			firstBody = string(body)
-			fmt.Fprint(w, "data: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_c1\",\"model\":\"claude-sonnet-4-5\",\"usage\":{\"input_tokens\":1000}}}\n\n")
+			fmt.Fprint(w, "data: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_c1\",\"model\":\"claude-opus-5-6\",\"usage\":{\"input_tokens\":1000}}}\n\n")
 			fmt.Fprint(w, "data: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"compaction\"}}\n\n")
 			fmt.Fprint(w, "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"compaction_delta\",\"content\":\"Compacted summary of earlier work.\"}}\n\n")
 			fmt.Fprint(w, "data: {\"type\":\"content_block_stop\",\"index\":0}\n\n")
@@ -431,7 +431,7 @@ func TestAnthropicNativeCompactionEndToEnd(t *testing.T) {
 			return
 		}
 		secondBody = string(body)
-		fmt.Fprint(w, "data: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_c2\",\"model\":\"claude-sonnet-4-5\",\"usage\":{\"input_tokens\":420}}}\n\n")
+		fmt.Fprint(w, "data: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_c2\",\"model\":\"claude-opus-5-6\",\"usage\":{\"input_tokens\":420}}}\n\n")
 		fmt.Fprint(w, "data: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"Resumed cleanly.\"}}\n\n")
 		fmt.Fprint(w, "data: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":10}}\n\n")
 	}))
@@ -447,11 +447,12 @@ func TestAnthropicNativeCompactionEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	model := schema.DefaultModelForProvider("anthropic")
 	req1 := provider.Request{
-		Model: "claude-sonnet-4-5",
+		Model: model,
 		Compaction: &provider.CompactionConfig{
 			Enabled:              true,
-			TriggerTokens:        150000,
+			TriggerTokens:        schema.LookupModel("anthropic", model).AutoCompactThreshold(),
 			PauseAfterCompaction: true,
 		},
 		Messages: []schema.Message{
@@ -468,7 +469,9 @@ func TestAnthropicNativeCompactionEndToEnd(t *testing.T) {
 	for _, want := range []string{
 		`"context_management"`,
 		`"type":"compact_20260112"`,
-		`"value":150000`,
+		`"value":380000`,
+		`"model":"claude-opus-5-6"`,
+		`"max_tokens":128000`,
 		`"pause_after_compaction":true`,
 	} {
 		if !strings.Contains(firstBody, want) {
@@ -518,11 +521,11 @@ func TestAnthropicNativeCompactionEndToEnd(t *testing.T) {
 func TestAnthropicBedrockAndVertexModes(t *testing.T) {
 	var sawSigV4 bool
 	bedrockSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.Header.Get("Authorization"), "AWS4-HMAC-SHA256 ") {
+		if r.URL.Path == "/model/global.anthropic.claude-opus-5-6/invoke-with-response-stream" && strings.HasPrefix(r.Header.Get("Authorization"), "AWS4-HMAC-SHA256 ") {
 			sawSigV4 = true
 		}
 		w.Header().Set("Content-Type", "application/vnd.amazon.eventstream")
-		_, _ = w.Write(makeBedrockEventFrame(t, `{"type":"message_start","message":{"id":"b1","model":"claude-sonnet-4-5","usage":{"input_tokens":20}}}`))
+		_, _ = w.Write(makeBedrockEventFrame(t, `{"type":"message_start","message":{"id":"b1","model":"claude-opus-5-6","usage":{"input_tokens":20}}}`))
 		_, _ = w.Write(makeBedrockEventFrame(t, `{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`))
 		_, _ = w.Write(makeBedrockEventFrame(t, `{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Bedrock OK"}}`))
 		_, _ = w.Write(makeBedrockEventFrame(t, `{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":5}}`))
@@ -539,7 +542,7 @@ func TestAnthropicBedrockAndVertexModes(t *testing.T) {
 		t.Fatal(err)
 	}
 	bres, err := bp.Stream(context.Background(), provider.Request{
-		Model:    "us.anthropic.claude-sonnet-4-5-v1:0",
+		Model:    schema.DefaultModelForProvider("bedrock_anthropic"),
 		Messages: []schema.Message{{Role: schema.RoleUser, Blocks: []schema.ContentBlock{{Type: schema.BlockText, Text: "hi"}}}},
 	}, nil)
 	if err != nil || !sawSigV4 || len(bres.Blocks) == 0 || bres.Blocks[0].Text != "Bedrock OK" {
@@ -548,7 +551,7 @@ func TestAnthropicBedrockAndVertexModes(t *testing.T) {
 
 	var sawVertexPath bool
 	vertexSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.Contains(r.URL.Path, ":streamRawPredict") && r.Header.Get("Authorization") == "Bearer gcp-tok" {
+		if strings.HasSuffix(r.URL.Path, "/models/claude-opus-5-6:streamRawPredict") && r.Header.Get("Authorization") == "Bearer gcp-tok" {
 			sawVertexPath = true
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
@@ -569,7 +572,7 @@ func TestAnthropicBedrockAndVertexModes(t *testing.T) {
 		t.Fatal(err)
 	}
 	vres, err := vp.Stream(context.Background(), provider.Request{
-		Model:    "claude-sonnet-4-5",
+		Model:    schema.DefaultModelForProvider("vertex_anthropic"),
 		Messages: []schema.Message{{Role: schema.RoleUser, Blocks: []schema.ContentBlock{{Type: schema.BlockText, Text: "hi"}}}},
 	}, nil)
 	if err != nil || !sawVertexPath || len(vres.Blocks) == 0 || vres.Blocks[0].Text != "Vertex Claude OK" {
