@@ -551,7 +551,7 @@ func TestAnthropicBedrockAndVertexModes(t *testing.T) {
 
 	var sawVertexPath bool
 	vertexSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasSuffix(r.URL.Path, "/models/claude-opus-5-6:streamRawPredict") && r.Header.Get("Authorization") == "Bearer gcp-tok" {
+		if strings.HasSuffix(r.URL.Path, "/locations/global/publishers/anthropic/models/claude-opus-5-6:streamRawPredict") && r.Header.Get("Authorization") == "Bearer gcp-tok" {
 			sawVertexPath = true
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
@@ -564,7 +564,6 @@ func TestAnthropicBedrockAndVertexModes(t *testing.T) {
 		Provider:       "vertex_anthropic",
 		BaseURL:        vertexSrv.URL,
 		VertexProject:  "proj-1",
-		VertexLocation: "us-east5",
 		GCPTokenSource: func(_ context.Context) (string, error) { return "gcp-tok", nil },
 		HTTPClient:     vertexSrv.Client(),
 	})

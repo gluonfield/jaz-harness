@@ -86,16 +86,6 @@ func New(cfg Config) *Client {
 		switch cfg.Mode {
 		case ModeDirect:
 			cfg.BaseURL = DefaultBaseURL
-		case ModeVertex:
-			loc := cfg.VertexLocation
-			if loc == "" {
-				loc = "us-east5"
-			}
-			if loc == "global" {
-				cfg.BaseURL = "https://aiplatform.googleapis.com"
-			} else {
-				cfg.BaseURL = fmt.Sprintf("https://%s-aiplatform.googleapis.com", loc)
-			}
 		case ModeBedrock:
 			reg := cfg.AWS.Region
 			if reg == "" {
@@ -289,13 +279,27 @@ func (c *Client) endpointForModel(model string) (string, error) {
 		loc := c.cfg.VertexLocation
 		if loc == "" {
 			loc = "us-east5"
+			if model == schema.ClaudeOpus56Model {
+				loc = "global"
+			}
+		}
+		base := c.cfg.BaseURL
+		if base == "" {
+			switch loc {
+			case "global":
+				base = "https://aiplatform.googleapis.com"
+			case "us", "eu":
+				base = "https://aiplatform." + loc + ".rep.googleapis.com"
+			default:
+				base = "https://" + loc + "-aiplatform.googleapis.com"
+			}
 		}
 		if c.cfg.VertexProject == "" {
 			return "", errors.New("vertex_anthropic: VertexProject is required")
 		}
 		return fmt.Sprintf(
 			"%s/v1/projects/%s/locations/%s/publishers/anthropic/models/%s:streamRawPredict",
-			c.cfg.BaseURL,
+			base,
 			url.PathEscape(c.cfg.VertexProject),
 			url.PathEscape(loc),
 			url.PathEscape(model),

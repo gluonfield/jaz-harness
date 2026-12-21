@@ -51,7 +51,7 @@ Turns continue until completion or cancellation. Hosts can opt into a model-step
 
 Model and route capabilities come from `schema.LookupModel`. Adaptive Claude routes use effort. Manual thinking budgets always fit within the output cap. `TurnRequest.TaskBudgetTokens` opts into native budgeting on supported routes for real task limits. Native search requires host opt-in and model support. Dynamic MCP discovery stays behind the stable gateway.
 
-[Opus 5.6](https://platform.claude.com/docs/en/models/opus-5-6/overview) supports adaptive thinking at `low`, `medium`, `high`, `xhigh` and `max` effort. Tool choice is limited to `auto` or `none`. The harness enables task budgets on the direct API and defaults to threshold compaction at 380,000 tokens in the 1M window, with up to 128K output tokens.
+[Opus 5.6](https://platform.claude.com/docs/en/models/opus-5-6/overview) supports adaptive thinking at `low`, `medium`, `high`, `xhigh` and `max` effort. Tool choice is limited to `auto` or `none`. The harness enables task budgets on the direct API and defaults to threshold compaction at 380,000 tokens in the 1M window, with up to 128K output tokens. On Vertex, Opus 5.6 defaults to `global` when no location is configured. [Google-managed endpoints](https://platform.claude.com/docs/en/build-with-claude/claude-models-on-google-cloud/google-managed#global-multi-region-and-regional-endpoints) also support `us` and `eu` for this model.
 
 ## Prompt prefixes and request accounting
 

@@ -80,3 +80,21 @@ func TestOpus56RejectsForcedToolChoice(t *testing.T) {
 		}
 	}
 }
+
+func TestVertexOpusEndpoints(t *testing.T) {
+	for _, tc := range []struct {
+		location, host, pathLocation string
+	}{
+		{"", "aiplatform.googleapis.com", "global"},
+		{"us", "aiplatform.us.rep.googleapis.com", "us"},
+		{"eu", "aiplatform.eu.rep.googleapis.com", "eu"},
+		{"us-east5", "us-east5-aiplatform.googleapis.com", "us-east5"},
+	} {
+		c := New(Config{Mode: ModeVertex, VertexProject: "project", VertexLocation: tc.location})
+		got, err := c.endpointForModel(DefaultModel)
+		want := "https://" + tc.host + "/v1/projects/project/locations/" + tc.pathLocation + "/publishers/anthropic/models/claude-opus-5-6:streamRawPredict"
+		if err != nil || got != want {
+			t.Errorf("location %q got %s, %v, want %s", tc.location, got, err, want)
+		}
+	}
+}
