@@ -36,12 +36,10 @@ func (m ModelSpec) forRoute(route string) ModelSpec {
 		case "claude-opus-4-6", "claude-sonnet-5":
 			m.AdaptiveThinking = true
 			m.ReasoningEfforts = append(m.ReasoningEfforts, "max")
-		case ClaudeOpus56Model, "claude-opus-5-5":
-			m.RequiresThinking = true
-			fallthrough
 		case "claude-opus-4-7", "claude-opus-4-8", "claude-fable-5", "claude-opus-5",
-			"claude-sonnet-5-5", "claude-haiku-5-5":
+			ClaudeOpus56Model, "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5":
 			m.AdaptiveThinking = true
+			m.RequiresThinking = m.ID == ClaudeOpus56Model || m.ID == "claude-opus-5-5"
 			m.SupportsTaskBudget = route == "anthropic"
 			m.ReasoningEfforts = append(m.ReasoningEfforts, "xhigh", "max")
 		default:

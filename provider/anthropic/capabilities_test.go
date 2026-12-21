@@ -83,18 +83,35 @@ func TestOpus56RejectsForcedToolChoice(t *testing.T) {
 
 func TestVertexOpusEndpoints(t *testing.T) {
 	for _, tc := range []struct {
-		location, host, pathLocation string
+		model, location, host, pathLocation string
 	}{
-		{"", "aiplatform.googleapis.com", "global"},
-		{"us", "aiplatform.us.rep.googleapis.com", "us"},
-		{"eu", "aiplatform.eu.rep.googleapis.com", "eu"},
-		{"us-east5", "us-east5-aiplatform.googleapis.com", "us-east5"},
+		{"claude-opus-5-6", "", "aiplatform.googleapis.com", "global"},
+		{"claude-opus-5-5", "", "aiplatform.googleapis.com", "global"},
+		{"claude-sonnet-4-5", "", "us-east5-aiplatform.googleapis.com", "us-east5"},
+		{"claude-opus-5-6", "us", "aiplatform.us.rep.googleapis.com", "us"},
+		{"claude-opus-5-6", "eu", "aiplatform.eu.rep.googleapis.com", "eu"},
+		{"claude-opus-5-6", "us-east5", "us-east5-aiplatform.googleapis.com", "us-east5"},
 	} {
 		c := New(Config{Mode: ModeVertex, VertexProject: "project", VertexLocation: tc.location})
-		got, err := c.endpointForModel(DefaultModel)
-		want := "https://" + tc.host + "/v1/projects/project/locations/" + tc.pathLocation + "/publishers/anthropic/models/claude-opus-5-6:streamRawPredict"
+		got, err := c.endpointForModel(tc.model)
+		want := "https://" + tc.host + "/v1/projects/project/locations/" + tc.pathLocation + "/publishers/anthropic/models/" + tc.model + ":streamRawPredict"
 		if err != nil || got != want {
 			t.Errorf("location %q got %s, %v, want %s", tc.location, got, err, want)
+		}
+	}
+}
+
+func TestBedrockOpusProfiles(t *testing.T) {
+	c := New(Config{Mode: ModeBedrock, BaseURL: "https://relay.test"})
+	for _, tc := range []struct{ model, profile string }{
+		{"claude-opus-5-6", "global.anthropic.claude-opus-5-6"},
+		{"claude-opus-5-5", "global.anthropic.claude-opus-5-5"},
+		{"us.anthropic.claude-opus-5-6", "us.anthropic.claude-opus-5-6"},
+	} {
+		got, err := c.endpointForModel(tc.model)
+		want := "https://relay.test/model/" + tc.profile + "/invoke-with-response-stream"
+		if err != nil || got != want {
+			t.Errorf("model %q got %s, %v, want %s", tc.model, got, err, want)
 		}
 	}
 }

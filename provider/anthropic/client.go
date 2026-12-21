@@ -266,49 +266,58 @@ func (c *Client) buildRequestBody(req provider.Request) ([]byte, []string, error
 }
 
 func (c *Client) endpointForModel(model string) (string, error) {
+	base := c.cfg.BaseURL
 	switch c.cfg.Mode {
 	case ModeDirect:
-		if strings.HasSuffix(c.cfg.BaseURL, "/v1") {
-			return c.cfg.BaseURL + "/messages", nil
-		}
-		return c.cfg.BaseURL + "/v1/messages", nil
+		return strings.TrimSuffix(base, "/v1") + "/v1/messages", nil
 	case ModeVertex:
-		if c.cfg.RelayMode || strings.Contains(c.cfg.BaseURL, "/publishers/anthropic") {
-			return fmt.Sprintf("%s/models/%s:streamRawPredict", c.cfg.BaseURL, url.PathEscape(model)), nil
-		}
-		loc := c.cfg.VertexLocation
-		if loc == "" {
-			loc = "us-east5"
-			if model == schema.ClaudeOpus56Model {
-				loc = "global"
-			}
-		}
-		base := c.cfg.BaseURL
-		if base == "" {
-			switch loc {
-			case "global":
-				base = "https://aiplatform.googleapis.com"
-			case "us", "eu":
-				base = "https://aiplatform." + loc + ".rep.googleapis.com"
-			default:
-				base = "https://" + loc + "-aiplatform.googleapis.com"
-			}
-		}
-		if c.cfg.VertexProject == "" {
-			return "", errors.New("vertex_anthropic: VertexProject is required")
-		}
-		return fmt.Sprintf(
-			"%s/v1/projects/%s/locations/%s/publishers/anthropic/models/%s:streamRawPredict",
-			base,
-			url.PathEscape(c.cfg.VertexProject),
-			url.PathEscape(loc),
-			url.PathEscape(model),
-		), nil
+		return c.cfg.vertexEndpoint(model)
 	case ModeBedrock:
-		return fmt.Sprintf("%s/model/%s/invoke-with-response-stream", c.cfg.BaseURL, url.PathEscape(model)), nil
+		if globalClaudeModel(model) {
+			model = "global.anthropic." + model
+		}
+		return base + "/model/" + url.PathEscape(model) + "/invoke-with-response-stream", nil
 	default:
 		return "", fmt.Errorf("unsupported anthropic mode %q", c.cfg.Mode)
 	}
+}
+
+func globalClaudeModel(model string) bool {
+	switch model {
+	case schema.ClaudeOpus56Model, "claude-opus-5-5", "claude-sonnet-5-5":
+		return true
+	}
+	return false
+}
+
+func (cfg Config) vertexEndpoint(model string) (string, error) {
+	path := "/models/" + url.PathEscape(model) + ":streamRawPredict"
+	if cfg.RelayMode || strings.Contains(cfg.BaseURL, "/publishers/anthropic") {
+		return cfg.BaseURL + path, nil
+	}
+	if cfg.VertexProject == "" {
+		return "", errors.New("vertex_anthropic: VertexProject is required")
+	}
+	loc := cfg.VertexLocation
+	switch {
+	case loc == "" && globalClaudeModel(model):
+		loc = "global"
+	case loc == "":
+		loc = "us-east5"
+	}
+	base := cfg.BaseURL
+	if base == "" {
+		switch loc {
+		case "global":
+			base = "https://aiplatform.googleapis.com"
+		case "us", "eu":
+			base = "https://aiplatform." + loc + ".rep.googleapis.com"
+		default:
+			base = "https://" + loc + "-aiplatform.googleapis.com"
+		}
+	}
+	return fmt.Sprintf("%s/v1/projects/%s/locations/%s/publishers/anthropic%s",
+		base, url.PathEscape(cfg.VertexProject), url.PathEscape(loc), path), nil
 }
 
 func (c *Client) Stream(ctx context.Context, req provider.Request, emit provider.StreamCallback) (out provider.Response, err error) {
