@@ -39,6 +39,17 @@ For direct Vertex Gemini, set `factory.ProfileConfig.VertexCredentials` to retur
 | `meta` (`llama`) | Meta Llama API (`/compat/v1/chat/completions`) | — | — | — | Universal `generate_image` via configurable fallback `provider.ImageGenerator` | `role: "tool"` + companion `role: "user"` multimodal `image_url` message | Static BM25 gateway (`search_tools`/`call_tool`) | Local KV-safe compaction |
 | `openrouter`, `bedrock_openai`, `openai_compat` | `/chat/completions` (OpenRouter headers / optional AWS SigV4) | — | — | — | Universal `generate_image` via configurable fallback `provider.ImageGenerator` | `role: "tool"` + companion `role: "user"` multimodal `image_url` message | Static BM25 gateway (`search_tools`/`call_tool`) | Local KV-safe compaction |
 
+### OpenAI audio and video
+
+The harness enables these inputs for [GPT-6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra).
+
+| Route | User and tool audio | Video understanding |
+| --- | --- | --- |
+| `codex_oauth` | [`input_audio`](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/protocol/src/models.rs) with inline WAV, MP3, M4A, WebM or Ogg, or an existing file ID | [Codex has no native video input or reader](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/app-server-protocol/schema/typescript/v2/UserInput.ts) |
+| `openai` | [`input_audio`](https://developers.openai.com/api/docs/guides/audio-understanding) with the same sources, plus mono PCM16 with a sample rate | [`input_video_reference` and `video_read`](https://developers.openai.com/api/docs/guides/tools-video-understanding) with server or client execution |
+
+Pass recordings in `TurnRequest.Audio` or `tools.Result.Audio`. MCP audio follows the same tool path. For `TurnRequest.Videos`, opt into `video_read` in `HostedTools` or the frozen manifest, keeping its `execution` consistent on follow-up turns. Use `FileID` with `server` for an uploaded file. Use `VideoID` with `client` and supply an authorized `VideoReaders` entry for each recording, including on resume. The host handles uploads or local decoding.
+
 Harness routes discovered MCP and plugin tools through the static `search_tools` and `call_tool` gateway. An explicit tool manifest can pin approved Claude deferred declarations.
 
 Provider-independent coding tools run through the same tool loop on every provider. Workspace operations are registered lazily and work in-process or over `jaz-exec-server`.

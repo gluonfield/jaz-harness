@@ -383,6 +383,8 @@ func BuildFallbackSummary(msgs []schema.Message) string {
 				if t := strings.TrimSpace(blk.Text); t != "" {
 					line = fmt.Sprintf("%s: %s", m.Role, clipUTF8(t, maxFallbackEntryBytes))
 				}
+			case schema.BlockAudio, schema.BlockVideo:
+				line = fmt.Sprintf("%s %s attached", m.Role, blk.Type)
 			case schema.BlockImage:
 				detail := ""
 				if blk.Text != "" {
@@ -405,6 +407,9 @@ func BuildFallbackSummary(msgs []schema.Message) string {
 				suffix := ""
 				if len(blk.Images) > 0 {
 					suffix = fmt.Sprintf(" [%d image(s)]", len(blk.Images))
+				}
+				if len(blk.Audio) > 0 {
+					suffix += fmt.Sprintf(" [%d recording(s)]", len(blk.Audio))
 				}
 				line = fmt.Sprintf("tool_result(%s, %s): %s%s", blk.Name, status, clipUTF8(strings.TrimSpace(blk.Output), 400), suffix)
 			}

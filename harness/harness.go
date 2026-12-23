@@ -45,9 +45,12 @@ type TurnRequest struct {
 	InputID               string // idempotency key for hosts that retry durable input
 	Prompt                string
 	Images                []schema.ImageSource
-	Provider              string // optional per-turn override (supports mid-thread switching!)
-	Model                 string // optional per-turn override
-	ReasoningEffort       string // optional per-turn override
+	Audio                 []schema.AudioSource
+	Videos                []schema.VideoReference
+	VideoReaders          map[string]VideoReader `json:"-"`
+	Provider              string                 // optional per-turn override (supports mid-thread switching!)
+	Model                 string                 // optional per-turn override
+	ReasoningEffort       string                 // optional per-turn override
 	HostedTools           []schema.HostedTool
 	AssistantPhases       bool
 	EnableWebSearch       *bool
@@ -58,7 +61,7 @@ type TurnRequest struct {
 	SubagentWritablePaths []string
 	Heartbeat             func(detail string) // optional liveness callback (e.g. Temporal activity heartbeat)
 	// Resume uses the existing epoch and skips the turn-start event.
-	// A host can supply new input, or leave Prompt and Images empty to resume from durable history.
+	// A host can supply new input, or leave all user input empty to resume from durable history.
 	Resume *TurnContinuation
 	// ShouldYield lets a host rotate a worker lease after a complete provider/tool round.
 	// The host must resume with the same epoch. It cannot be combined with a step budget.
@@ -235,6 +238,9 @@ func (e *Engine) runTurn(ctx context.Context, req TurnRequest, budget *turnBudge
 	}
 
 	modelSpec := schema.LookupModel(th.Provider, th.Model)
+	if err := modelSpec.ValidateMedia(req.Audio, req.Videos); err != nil {
+		return TurnResult{}, err
+	}
 	if req.Resume == nil {
 		th.TurnEpoch++
 	}
@@ -243,6 +249,24 @@ func (e *Engine) runTurn(ctx context.Context, req TurnRequest, budget *turnBudge
 		return TurnResult{}, err
 	}
 	prefix := checkpoint.Prefix
+	if len(req.Videos) > 0 || len(req.VideoReaders) > 0 {
+		hosted := (provider.Request{Prefix: prefix}).ResolvePrefix().HostedTools
+		mode, err := modelSpec.VideoExecution(hosted)
+		if err != nil {
+			return TurnResult{}, err
+		}
+		if len(req.VideoReaders) > 0 && mode != "client" {
+			return TurnResult{}, errors.New("video readers require client video_read")
+		}
+		for _, v := range req.Videos {
+			if mode != v.Execution() {
+				return TurnResult{}, errors.New("video reference requires a matching video_read tool")
+			}
+			if mode == "client" && req.VideoReaders[v.VideoID] == nil {
+				return TurnResult{}, errors.New("client video reference requires an authorized reader")
+			}
+		}
+	}
 	epoch := th.TurnEpoch
 	routeState, err := provider.RestoreTurnState(th.ID, epoch, checkpoint.RoutingCheckpoint)
 	if err != nil {
@@ -562,7 +586,7 @@ func (e *Engine) runTurn(ctx context.Context, req TurnRequest, budget *turnBudge
 			if e.cfg.ImageGenerator != nil {
 				toolCtx = tools.WithFallbackImageGenerator(toolCtx, e.cfg.ImageGenerator)
 			}
-			results, toolUsage := e.executeToolCalls(toolCtx, th.ID, epoch, calls, &checkpoint.TurnProgress)
+			results, toolUsage := e.executeToolCalls(toolCtx, th.ID, epoch, modelSpec, req.VideoReaders, calls, &checkpoint.TurnProgress)
 			meter.total.Add(toolUsage)
 			// Finish recording any side effects even if the turn was cancelled in the tool batch.
 			saveCtx, stopSaving := context.WithTimeout(context.WithoutCancel(runCtx), 5*time.Second)

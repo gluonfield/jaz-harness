@@ -84,17 +84,22 @@ func (c *Client) dialect() responses.Dialect {
 	}
 }
 
-func (c *Client) buildRequestBody(req provider.Request, stream bool) ([]byte, error) {
+func (c *Client) buildRequest(req provider.Request) ([]byte, responses.Dialect, error) {
+	d := c.dialect()
 	req = req.ResolvePrefix()
 	if strings.TrimSpace(req.Model) == "" {
-		return nil, errors.New("openai: model is required")
+		return nil, d, errors.New("openai: model is required")
 	}
 
-	d := c.dialect()
+	var err error
+	d.VideoExecution, err = c.validateMedia(req.Model, req.Messages, req.HostedTools, false)
+	if err != nil {
+		return nil, d, err
+	}
 	payload := map[string]any{
 		"model":  req.Model,
 		"input":  responses.BuildInputItemsWithDialect(req.Messages, d),
-		"stream": stream,
+		"stream": true,
 		"store":  false,
 	}
 	if strings.TrimSpace(req.SystemPrompt) != "" {
@@ -117,10 +122,12 @@ func (c *Client) buildRequestBody(req provider.Request, stream bool) ([]byte, er
 
 	effort, err := normalizeEffort(req.Model, req.ReasoningEffort)
 	if err != nil {
-		return nil, err
+		return nil, d, err
 	}
 	if effort != "" {
 		payload["reasoning"] = map[string]any{"effort": effort, "summary": "auto"}
+	}
+	if effort != "" || d.VideoExecution != "" {
 		payload["include"] = []string{"reasoning.encrypted_content"}
 	}
 	if tools := d.Tools(req.Tools, req.HostedTools); len(tools) > 0 {
@@ -137,7 +144,8 @@ func (c *Client) buildRequestBody(req provider.Request, stream bool) ([]byte, er
 		}
 		payload["context_management"] = []map[string]any{cm}
 	}
-	return json.Marshal(payload)
+	body, err := json.Marshal(payload)
+	return body, d, err
 }
 
 func (c *Client) credentials(ctx context.Context) (auth.CodexCredentials, error) {
@@ -163,7 +171,7 @@ func (c *Client) Stream(ctx context.Context, req provider.Request, emit provider
 	scope := req.ReplayScope(c.ID(), WireFormat, c.cfg.BaseURL, c.owner(creds), c.cfg.RelayMode)
 	wireReq := req
 	wireReq.Messages = provider.ScopeHistory(req.Messages, scope)
-	body, err := c.buildRequestBody(wireReq, true)
+	body, dialect, err := c.buildRequest(wireReq)
 	if err != nil {
 		return out, err
 	}
@@ -173,7 +181,6 @@ func (c *Client) Stream(ctx context.Context, req provider.Request, emit provider
 	if sessionKey == "" {
 		sessionKey = req.CacheKey
 	}
-	dialect := c.dialect()
 	dialect.CallNamespace = provider.CallNamespace(scope, body)
 	wire := wireRequest{
 		endpoint: c.cfg.BaseURL + "/responses", body: body, contentType: "application/json", accept: "text/event-stream",
@@ -231,7 +238,11 @@ func (c *Client) Compact(ctx context.Context, req provider.CompactRequest) (out 
 	}
 	measure.Diagnostics.Kind = "remote_compaction"
 	scope := measure.ReplayScope(c.ID(), WireFormat, c.cfg.BaseURL, c.owner(creds), c.cfg.RelayMode)
-	inputItems := responses.BuildInputItemsWithDialect(provider.ScopeHistory(req.Messages, scope), c.dialect())
+	messages := provider.ScopeHistory(req.Messages, scope)
+	if _, err := c.validateMedia(req.Model, messages, nil, true); err != nil {
+		return out, err
+	}
+	inputItems := responses.BuildInputItemsWithDialect(messages, c.dialect())
 	if c.isCodexRoute() {
 		inputItems = stripConfigurationUpdateItems(inputItems)
 	}

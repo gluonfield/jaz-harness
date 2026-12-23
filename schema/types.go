@@ -23,6 +23,8 @@ type BlockType string
 const (
 	BlockText             BlockType = "text"
 	BlockImage            BlockType = "image"
+	BlockAudio            BlockType = "audio"
+	BlockVideo            BlockType = "video"
 	BlockThinking         BlockType = "thinking"
 	BlockRedactedThinking BlockType = "redacted_thinking"
 	BlockToolCall         BlockType = "tool_call"
@@ -123,21 +125,25 @@ func DetectBase64ImageMediaType(b64 string) string {
 }
 
 type ContentBlock struct {
-	Type            BlockType       `json:"type"`
-	Text            string          `json:"text,omitempty"`
-	Image           *ImageSource    `json:"image,omitempty"`
-	Images          []ImageSource   `json:"images,omitempty"`
-	Thinking        string          `json:"thinking,omitempty"`
-	Signature       string          `json:"signature,omitempty"`
-	RedactedData    string          `json:"redacted_data,omitempty"`
-	CallID          string          `json:"call_id,omitempty"`
-	Name            string          `json:"name,omitempty"`
-	Arguments       json.RawMessage `json:"arguments,omitempty"`
-	Output          string          `json:"output,omitempty"`
-	IsError         bool            `json:"is_error,omitempty"`
-	Citations       []Citation      `json:"citations,omitempty"`
-	ProviderOpaque  json.RawMessage `json:"provider_opaque,omitempty"`
-	ThoughtSignBlob string          `json:"thought_signature,omitempty"`
+	Type            BlockType        `json:"type"`
+	Text            string           `json:"text,omitempty"`
+	Audio           []AudioSource    `json:"audio,omitempty"`
+	Videos          []VideoReference `json:"videos,omitempty"`
+	VideoOperation  string           `json:"video_operation,omitempty"`
+	VideoOutput     json.RawMessage  `json:"video_output,omitempty"`
+	Image           *ImageSource     `json:"image,omitempty"`
+	Images          []ImageSource    `json:"images,omitempty"`
+	Thinking        string           `json:"thinking,omitempty"`
+	Signature       string           `json:"signature,omitempty"`
+	RedactedData    string           `json:"redacted_data,omitempty"`
+	CallID          string           `json:"call_id,omitempty"`
+	Name            string           `json:"name,omitempty"`
+	Arguments       json.RawMessage  `json:"arguments,omitempty"`
+	Output          string           `json:"output,omitempty"`
+	IsError         bool             `json:"is_error,omitempty"`
+	Citations       []Citation       `json:"citations,omitempty"`
+	ProviderOpaque  json.RawMessage  `json:"provider_opaque,omitempty"`
+	ThoughtSignBlob string           `json:"thought_signature,omitempty"`
 }
 
 // NativeEnvelope stores provider-native wire items verbatim so same-provider

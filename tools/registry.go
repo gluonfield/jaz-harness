@@ -21,17 +21,18 @@ const DefaultMaxMCPToolOutputBytes = 256 * 1024
 
 type Handler func(ctx context.Context, args json.RawMessage) (string, error)
 
-// Result holds structured textual and multimodal image outputs from a tool call.
+// Result holds structured textual and multimodal outputs from a tool call.
 type Result struct {
 	Text     string
 	Images   []schema.ImageSource
+	Audio    []schema.AudioSource
 	Metadata map[string]any
 	Usage    schema.Usage // Additional model usage incurred by the tool.
 	Diffs    []executor.FileDiff
 	Kind     string
 }
 
-// RichHandler returns both text output and optional multimodal image attachments.
+// RichHandler returns both text output and optional multimodal attachments.
 type RichHandler func(ctx context.Context, args json.RawMessage) (Result, error)
 
 type entry struct {
@@ -197,10 +198,14 @@ func (r *Registry) RegisterMCPServer(ctx context.Context, client *mcp.Client) (t
 			var (
 				parts  []string
 				images []schema.ImageSource
+				audio  []schema.AudioSource
 			)
 			for _, item := range res.Content {
 				if item.Text != "" {
 					parts = append(parts, item.Text)
+				}
+				if item.Type == "audio" {
+					audio = append(audio, schema.AudioSource{MediaType: item.MimeType, Base64: strings.TrimSpace(item.Data)})
 				}
 				if item.Type == "image" && strings.TrimSpace(item.Data) != "" {
 					mt := item.MimeType
@@ -224,7 +229,7 @@ func (r *Registry) RegisterMCPServer(ctx context.Context, client *mcp.Client) (t
 			if res.IsError {
 				return Result{}, fmt.Errorf("%s", out)
 			}
-			return Result{Text: out, Images: images}, nil
+			return Result{Text: out, Images: images, Audio: audio}, nil
 		})
 		toolCount++
 	}

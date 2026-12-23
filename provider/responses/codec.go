@@ -16,6 +16,7 @@ const OpenAIWireFormat = "openai_responses"
 // without forcing lossy translation onto non-Responses providers.
 type Dialect struct {
 	CallNamespace            string
+	VideoExecution           string
 	ProviderID               string
 	WireFormat               string
 	StripExternalWebAccess   bool
@@ -162,6 +163,18 @@ func BuildInputItemsWithDialect(msgs []schema.Message, d Dialect) []any {
 					"role":    string(m.Role),
 					"content": []map[string]any{{"type": partType, "text": b.Text}},
 				})
+			case schema.BlockAudio:
+				if d.WireFormat == OpenAIWireFormat {
+					for _, a := range b.Audio {
+						pendingUserParts = append(pendingUserParts, audioPart(a))
+					}
+				}
+			case schema.BlockVideo:
+				if d.WireFormat == OpenAIWireFormat {
+					for _, v := range b.Videos {
+						pendingUserParts = append(pendingUserParts, videoPart(v))
+					}
+				}
 			case schema.BlockImage:
 				// Preserve native OpenAI image_generation_call items verbatim for
 				// multi-turn iterative image editing continuity.
@@ -184,17 +197,27 @@ func BuildInputItemsWithDialect(msgs []schema.Message, d Dialect) []any {
 					})
 				}
 				pendingUserParts = append(pendingUserParts, part)
-			case schema.BlockToolCall:
+			case schema.BlockToolCall, schema.BlockToolResult:
 				flushUserParts()
-				out = append(out, map[string]any{
-					"type":      "function_call",
-					"call_id":   b.CallID,
-					"name":      b.Name,
-					"arguments": provider.SanitizeToolArgsJSON(b.Arguments),
-				})
-			case schema.BlockToolResult:
-				flushUserParts()
-				out = append(out, buildFunctionCallOutputItem(b, d.AllowOriginalDetail))
+				if b.VideoOperation != "" {
+					if d.WireFormat != OpenAIWireFormat {
+						continue
+					}
+					if b.Type == schema.BlockToolCall {
+						out = append(out, b.Arguments)
+					} else {
+						out = append(out, videoResult(b))
+					}
+				} else if b.Type == schema.BlockToolResult {
+					out = append(out, buildFunctionCallOutputItem(b, d))
+				} else {
+					out = append(out, map[string]any{
+						"type":      "function_call",
+						"call_id":   b.CallID,
+						"name":      b.Name,
+						"arguments": provider.SanitizeToolArgsJSON(b.Arguments),
+					})
+				}
 			}
 		}
 		flushUserParts()
@@ -231,21 +254,19 @@ func normalizeImageDetail(detail string, allowOriginal bool) string {
 	}
 }
 
-func buildFunctionCallOutputItem(b schema.ContentBlock, allowOriginal bool) map[string]any {
-	if len(b.Images) == 0 {
-		return map[string]any{
-			"type":    "function_call_output",
-			"call_id": b.CallID,
-			"output":  b.Output,
-		}
-	}
-	items := make([]map[string]any, 0, len(b.Images)+1)
+func buildFunctionCallOutputItem(b schema.ContentBlock, d Dialect) map[string]any {
+	var items []map[string]any
 	for _, img := range b.Images {
-		if part := buildInputImagePart(img, allowOriginal); part != nil {
+		if part := buildInputImagePart(img, d.AllowOriginalDetail); part != nil {
 			items = append(items, part)
 		}
 	}
-	if b.Output != "" {
+	if d.WireFormat == OpenAIWireFormat {
+		for _, a := range b.Audio {
+			items = append(items, audioPart(a))
+		}
+	}
+	if len(items) > 0 && b.Output != "" {
 		items = append(items, map[string]any{
 			"type": "input_text",
 			"text": b.Output,
@@ -317,6 +338,11 @@ func normalizeHostedToolType(raw string, d Dialect) string {
 			return "web_search"
 		}
 		return strings.TrimSpace(raw)
+	case "video_read":
+		if d.WireFormat != OpenAIWireFormat || d.ProviderID != "openai" {
+			return ""
+		}
+		return "video_read"
 	case "x_search":
 		if !d.AllowXSearchTool {
 			return ""

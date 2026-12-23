@@ -13,12 +13,12 @@ func TestResponsesPreserveOptionalFunctionArguments(t *testing.T) {
 	for _, id := range []string{"openai", "codex_oauth", "azure_openai"} {
 		t.Run(id, func(t *testing.T) {
 			client := New(Config{ProviderID: id})
-			body, err := client.buildRequestBody(provider.Request{
+			body, _, err := client.buildRequest(provider.Request{
 				Model: DefaultModel,
 				Tools: []schema.ToolDef{{Name: "update", InputSchema: json.RawMessage(
 					`{"type":"object","properties":{"id":{"type":"integer"},"note":{"type":"string"}},"required":["id"]}`)}},
 				HostedTools: []schema.HostedTool{{Type: "web_search"}},
-			}, true)
+			})
 			if err != nil {
 				t.Fatal(err)
 			}

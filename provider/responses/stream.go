@@ -180,9 +180,9 @@ func ParseSSE(r io.Reader, d Dialect, fallbackModel string, emit provider.Stream
 				item.CallID = provider.MissingCallID("call_", provider.ReplayScope(d.CallNamespace, respID), 0, []byte(item.ID))
 				streamCallIDs[item.ID] = item.CallID
 			}
-			if item.Type == "function_call" && !isHosted(item.CallID, item.Name) {
+			if item.clientVideoCall() || (item.Type == "function_call" && !isHosted(item.CallID, item.Name)) {
 				if emit != nil {
-					emit(provider.StreamChunk{Kind: provider.DeltaToolCallStart, CallID: item.CallID, ToolName: item.Name})
+					emit(provider.StreamChunk{Kind: provider.DeltaToolCallStart, CallID: item.CallID, ToolName: hostedDisplayName(item.Type, item.Name)})
 				}
 			} else if item.isTool() {
 				emitHostedOnce(firstNonEmpty(item.CallID, item.ID), hostedDisplayName(item.Type, item.Name), "")
@@ -242,6 +242,19 @@ func ParseSSE(r io.Reader, d Dialect, fallbackModel string, emit provider.Stream
 		var item outputItem
 		if err := json.Unmarshal(raw, &item); err != nil {
 			return result, err
+		}
+		switch item.Type {
+		case "video_metadata_call", "video_read_call", "video_metadata_call_output", "video_read_call_output":
+			// A hosted video_read_call may omit execution. A client read must opt in explicitly.
+			if item.Type == "video_read_call" && item.Execution == "" {
+				item.Execution = "server"
+			}
+			if d.VideoExecution == "" || item.CallID == "" || item.Execution != d.VideoExecution {
+				return result, errors.New("unexpected video operation in Responses stream")
+			}
+			if item.clientVideoCall() && item.Type == "video_read_call" && item.Status != "completed" {
+				return result, errors.New("incomplete client video read")
+			}
 		}
 		if isCompactionItemType(item.Type) && item.EncryptedContent == "" {
 			return result, errors.New("responses stream returned an empty encrypted compaction item")
@@ -304,7 +317,7 @@ func (meta *outputItem) ensureCallID(raw json.RawMessage, responseID string, ord
 
 func isHostedOutputItemType(t string) bool {
 	switch t {
-	case "web_search_call", "x_search_call", "image_generation_call", "custom_tool_call", "code_interpreter_call":
+	case "video_read_call", "video_metadata_call", "web_search_call", "x_search_call", "image_generation_call", "custom_tool_call", "code_interpreter_call":
 		return true
 	default:
 		return false
@@ -315,7 +328,12 @@ func hostedDisplayName(itemType, itemName string) string {
 	if itemName != "" {
 		return itemName
 	}
-	if itemType == "image_generation_call" {
+	switch itemType {
+	case "video_metadata_call", "video_metadata_call_output":
+		return "video_metadata"
+	case "video_read_call", "video_read_call_output":
+		return "video_read"
+	case "image_generation_call":
 		return "image_generation"
 	}
 	return itemType
@@ -384,6 +402,8 @@ func mergeCitationsIntoLastTextBlock(blocks []schema.ContentBlock, extra []schem
 }
 
 type outputItem struct {
+	Execution        string `json:"execution"`
+	Status           string `json:"status"`
 	Phase            string `json:"phase"`
 	Type             string `json:"type"`
 	ID               string `json:"id"`
@@ -507,9 +527,20 @@ func (item outputItem) blocks(raw json.RawMessage, isHosted func(callID, name st
 			Text:           item.RevisedPrompt,
 			ProviderOpaque: cp,
 		}}, act
-	case "web_search_call", "x_search_call", "custom_tool_call", "code_interpreter_call":
+	case "video_metadata_call_output", "video_read_call_output":
+		return []schema.ContentBlock{{
+			Type: schema.BlockHostedToolResult, CallID: item.CallID, Name: hostedDisplayName(item.Type, ""),
+			ProviderOpaque: append(json.RawMessage(nil), raw...),
+		}}, nil
+	case "video_metadata_call", "video_read_call", "web_search_call", "x_search_call", "custom_tool_call", "code_interpreter_call":
 		cid := firstNonEmpty(item.CallID, item.ID)
 		name := hostedDisplayName(item.Type, item.Name)
+		if item.clientVideoCall() {
+			return []schema.ContentBlock{{
+				Type: schema.BlockToolCall, CallID: item.CallID, Name: name,
+				VideoOperation: item.Type, Arguments: append(json.RawMessage(nil), raw...),
+			}}, nil
+		}
 		detail := ""
 		if item.Action != nil {
 			detail = firstNonEmpty(item.Action.Query, item.Action.URL, item.Action.Pattern)

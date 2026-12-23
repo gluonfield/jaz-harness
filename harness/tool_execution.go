@@ -24,7 +24,7 @@ type blockedExecution string
 func (b blockedExecution) Error() string   { return string(b) }
 func (blockedExecution) ExecutionBlocked() {}
 
-func (e *Engine) executeToolCalls(ctx context.Context, threadID string, epoch int64, calls []schema.ContentBlock, progress *TurnProgress) ([]schema.ContentBlock, schema.Usage) {
+func (e *Engine) executeToolCalls(ctx context.Context, threadID string, epoch int64, model schema.ModelSpec, readers map[string]VideoReader, calls []schema.ContentBlock, progress *TurnProgress) ([]schema.ContentBlock, schema.Usage) {
 	results := make([]schema.ContentBlock, len(calls))
 	outcomes := make([]struct {
 		usage   schema.Usage
@@ -41,12 +41,23 @@ func (e *Engine) executeToolCalls(ctx context.Context, threadID string, epoch in
 			"status":    "running",
 		})
 		callCtx := tools.WithToolCallID(ctx, call.CallID)
-		res, err := e.tools.ExecuteResult(callCtx, call.Name, call.Arguments)
+		var res tools.Result
+		var err error
+		var videoOutput json.RawMessage
+		if call.VideoOperation != "" {
+			videoOutput, err = readVideo(callCtx, readers, call)
+		} else {
+			res, err = e.tools.ExecuteResult(callCtx, call.Name, call.Arguments)
+			if err == nil {
+				err = model.ValidateMedia(res.Audio, nil)
+			}
+		}
 		out := res.Text
 		status := "completed"
 		if err != nil {
 			status = "failed"
 			out = err.Error()
+			res.Audio = nil
 			_, outcomes[i].blocked = errors.AsType[ExecutionBlocker](err)
 		}
 		outcomes[i].usage = res.Usage
@@ -56,6 +67,9 @@ func (e *Engine) executeToolCalls(ctx context.Context, threadID string, epoch in
 			"status":   status,
 			"output":   out,
 			"is_error": err != nil,
+		}
+		if len(res.Audio) > 0 {
+			evPayload["audio_count"] = len(res.Audio)
 		}
 		if len(res.Images) > 0 {
 			evPayload["image_count"] = len(res.Images)
@@ -71,12 +85,15 @@ func (e *Engine) executeToolCalls(ctx context.Context, threadID string, epoch in
 		}
 		e.publishEvent(ctx, threadID, epoch, schema.EventToolCallResult, evPayload)
 		results[i] = schema.ContentBlock{
-			Type:    schema.BlockToolResult,
-			CallID:  call.CallID,
-			Name:    call.Name,
-			Output:  out,
-			Images:  res.Images,
-			IsError: err != nil,
+			Type:           schema.BlockToolResult,
+			CallID:         call.CallID,
+			Name:           call.Name,
+			Output:         out,
+			Images:         res.Images,
+			Audio:          res.Audio,
+			VideoOperation: call.VideoOperation,
+			VideoOutput:    videoOutput,
+			IsError:        err != nil,
 		}
 	}
 	for i, call := range calls {

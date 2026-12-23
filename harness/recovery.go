@@ -208,11 +208,12 @@ func missingToolResults(messages []schema.Message) []schema.ContentBlock {
 				continue
 			}
 			missing = append(missing, schema.ContentBlock{
-				Type:    schema.BlockToolResult,
-				CallID:  call.CallID,
-				Name:    call.Name,
-				IsError: true,
-				Output:  "Interrupted before a durable result was saved. Check the current state before retrying this operation.",
+				Type:           schema.BlockToolResult,
+				CallID:         call.CallID,
+				VideoOperation: call.VideoOperation,
+				Name:           call.Name,
+				IsError:        true,
+				Output:         "Interrupted before a durable result was saved. Check the current state before retrying this operation.",
 			})
 		}
 		return missing
