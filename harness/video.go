@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/gluonfield/jaz-harness/provider"
 	"github.com/gluonfield/jaz-harness/schema"
 )
 
@@ -58,6 +59,34 @@ type VideoAudio struct {
 	AudioURL     string  `json:"audio_url"`
 }
 
+// Validate before committing any part of a mixed prompt. Explicit or resumed
+// manifests take precedence over the caller's flat HostedTools list.
+func (req TurnRequest) validateMedia(model schema.ModelSpec, prefix *provider.PromptPrefix) error {
+	if err := model.ValidateMedia(req.Audio, req.Videos); err != nil {
+		return err
+	}
+	if len(req.Videos) == 0 && len(req.VideoReaders) == 0 {
+		return nil
+	}
+	hosted := (provider.Request{Prefix: prefix}).ResolvePrefix().HostedTools
+	mode, err := model.VideoExecution(hosted)
+	if err != nil {
+		return err
+	}
+	if len(req.VideoReaders) > 0 && mode != "client" {
+		return errors.New("video readers require client video_read")
+	}
+	for _, v := range req.Videos {
+		if mode != v.Execution() {
+			return errors.New("video reference requires a matching video_read tool")
+		}
+		if mode == "client" && req.VideoReaders[v.VideoID] == nil {
+			return errors.New("client video reference requires an authorized reader")
+		}
+	}
+	return nil
+}
+
 func readVideo(ctx context.Context, readers map[string]VideoReader, call schema.ContentBlock) (json.RawMessage, error) {
 	var request struct {
 		VideoID string `json:"video_id"`
@@ -67,14 +96,14 @@ func readVideo(ctx context.Context, readers map[string]VideoReader, call schema.
 		return nil, errors.New("video is unavailable")
 	}
 	reader := readers[request.VideoID]
-	switch call.VideoOperation {
-	case "video_metadata_call":
+	switch call.ClientVideo.Operation {
+	case schema.VideoMetadataCall:
 		metadata, err := reader.Metadata(ctx)
 		if err != nil || metadata.DurationSeconds <= 0 || metadata.Width <= 0 || metadata.Height <= 0 {
 			return nil, errors.New("video metadata is unavailable")
 		}
 		return json.Marshal(metadata)
-	case "video_read_call":
+	case schema.VideoReadCall:
 		if !request.valid() {
 			return nil, errors.New("invalid video interval or modalities")
 		}
@@ -92,22 +121,22 @@ func (r VideoRead) valid() bool {
 	if r.StartSeconds < 0 || r.EndSeconds <= r.StartSeconds || len(r.Modalities) == 0 {
 		return false
 	}
-	for _, modality := range r.Modalities {
-		switch modality {
-		case "audio":
-		case "frames":
-			if r.Frames == nil || r.Frames.FPS <= 0 {
-				return false
-			}
-			if size := r.Frames.Size; size != nil && (size.Width <= 0 || size.Height <= 0) {
-				return false
-			}
-			if crop := r.Frames.Crop; crop != nil && (crop.X < 0 || crop.Y < 0 || crop.Width <= 0 || crop.Height <= 0) {
-				return false
-			}
-		default:
-			return false
-		}
+	frames := slices.Contains(r.Modalities, "frames")
+	audio := slices.Contains(r.Modalities, "audio")
+	if len(r.Modalities) > 1 && (len(r.Modalities) != 2 || !frames || !audio) {
+		return false
+	}
+	if !frames {
+		return audio && r.Frames == nil
+	}
+	if r.Frames == nil || r.Frames.FPS <= 0 {
+		return false
+	}
+	if size := r.Frames.Size; size != nil && (size.Width <= 0 || size.Height <= 0) {
+		return false
+	}
+	if crop := r.Frames.Crop; crop != nil && (crop.X < 0 || crop.Y < 0 || crop.Width <= 0 || crop.Height <= 0) {
+		return false
 	}
 	return true
 }

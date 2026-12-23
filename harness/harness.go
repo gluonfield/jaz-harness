@@ -238,9 +238,6 @@ func (e *Engine) runTurn(ctx context.Context, req TurnRequest, budget *turnBudge
 	}
 
 	modelSpec := schema.LookupModel(th.Provider, th.Model)
-	if err := modelSpec.ValidateMedia(req.Audio, req.Videos); err != nil {
-		return TurnResult{}, err
-	}
 	if req.Resume == nil {
 		th.TurnEpoch++
 	}
@@ -249,23 +246,8 @@ func (e *Engine) runTurn(ctx context.Context, req TurnRequest, budget *turnBudge
 		return TurnResult{}, err
 	}
 	prefix := checkpoint.Prefix
-	if len(req.Videos) > 0 || len(req.VideoReaders) > 0 {
-		hosted := (provider.Request{Prefix: prefix}).ResolvePrefix().HostedTools
-		mode, err := modelSpec.VideoExecution(hosted)
-		if err != nil {
-			return TurnResult{}, err
-		}
-		if len(req.VideoReaders) > 0 && mode != "client" {
-			return TurnResult{}, errors.New("video readers require client video_read")
-		}
-		for _, v := range req.Videos {
-			if mode != v.Execution() {
-				return TurnResult{}, errors.New("video reference requires a matching video_read tool")
-			}
-			if mode == "client" && req.VideoReaders[v.VideoID] == nil {
-				return TurnResult{}, errors.New("client video reference requires an authorized reader")
-			}
-		}
+	if err := req.validateMedia(modelSpec, prefix); err != nil {
+		return TurnResult{}, err
 	}
 	epoch := th.TurnEpoch
 	routeState, err := provider.RestoreTurnState(th.ID, epoch, checkpoint.RoutingCheckpoint)
@@ -586,7 +568,7 @@ func (e *Engine) runTurn(ctx context.Context, req TurnRequest, budget *turnBudge
 			if e.cfg.ImageGenerator != nil {
 				toolCtx = tools.WithFallbackImageGenerator(toolCtx, e.cfg.ImageGenerator)
 			}
-			results, toolUsage := e.executeToolCalls(toolCtx, th.ID, epoch, modelSpec, req.VideoReaders, calls, &checkpoint.TurnProgress)
+			results, toolUsage := e.executeToolCalls(toolCtx, th, req.VideoReaders, calls, &checkpoint.TurnProgress)
 			meter.total.Add(toolUsage)
 			// Finish recording any side effects even if the turn was cancelled in the tool batch.
 			saveCtx, stopSaving := context.WithTimeout(context.WithoutCancel(runCtx), 5*time.Second)

@@ -76,14 +76,17 @@ func (e *Engine) turnInput(req TurnRequest) schema.Message {
 			context = append(context, section.Text)
 		}
 	}
-	var media []schema.ContentBlock
-	if len(req.Audio) > 0 {
-		media = append(media, schema.ContentBlock{Type: schema.BlockAudio, Audio: req.Audio})
+	input := schema.TurnInput(req.Prompt, req.Images, strings.Join(context, "\n\n"))
+	if len(req.Audio) != 0 || len(req.Videos) != 0 {
+		input.Role = schema.RoleUser
 	}
-	if len(req.Videos) > 0 {
-		media = append(media, schema.ContentBlock{Type: schema.BlockVideo, Videos: req.Videos})
+	if len(req.Audio) != 0 {
+		input.Blocks = append(input.Blocks, schema.ContentBlock{Type: schema.BlockAudio, Audio: req.Audio})
 	}
-	return schema.TurnInput(req.Prompt, req.Images, strings.Join(context, "\n\n"), media...)
+	if len(req.Videos) != 0 {
+		input.Blocks = append(input.Blocks, schema.ContentBlock{Type: schema.BlockVideo, Videos: req.Videos})
+	}
+	return input
 }
 
 func (e *Engine) resolveHostedTools(providerName string, req TurnRequest) []schema.HostedTool {

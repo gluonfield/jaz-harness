@@ -202,6 +202,11 @@ func (c *Client) Stream(ctx context.Context, req provider.Request, emit provider
 	}
 	if out.Native != nil {
 		out.Native.ReplayScope = scope
+		for _, block := range out.Blocks {
+			if block.ClientVideo != nil {
+				block.ClientVideo.ReplayScope = scope
+			}
+		}
 	}
 	return out, err
 }

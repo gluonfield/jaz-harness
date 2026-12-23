@@ -163,17 +163,15 @@ func BuildInputItemsWithDialect(msgs []schema.Message, d Dialect) []any {
 					"role":    string(m.Role),
 					"content": []map[string]any{{"type": partType, "text": b.Text}},
 				})
-			case schema.BlockAudio:
-				if d.WireFormat == OpenAIWireFormat {
-					for _, a := range b.Audio {
-						pendingUserParts = append(pendingUserParts, audioPart(a))
-					}
+			case schema.BlockAudio, schema.BlockVideo:
+				if d.WireFormat != OpenAIWireFormat {
+					continue
 				}
-			case schema.BlockVideo:
-				if d.WireFormat == OpenAIWireFormat {
-					for _, v := range b.Videos {
-						pendingUserParts = append(pendingUserParts, videoPart(v))
-					}
+				for _, a := range b.Audio {
+					pendingUserParts = append(pendingUserParts, audioPart(a))
+				}
+				for _, v := range b.Videos {
+					pendingUserParts = append(pendingUserParts, videoPart(v))
 				}
 			case schema.BlockImage:
 				// Preserve native OpenAI image_generation_call items verbatim for
@@ -197,26 +195,23 @@ func BuildInputItemsWithDialect(msgs []schema.Message, d Dialect) []any {
 					})
 				}
 				pendingUserParts = append(pendingUserParts, part)
-			case schema.BlockToolCall, schema.BlockToolResult:
+			case schema.BlockToolCall:
 				flushUserParts()
-				if b.VideoOperation != "" {
-					if d.WireFormat != OpenAIWireFormat {
-						continue
-					}
-					if b.Type == schema.BlockToolCall {
-						out = append(out, b.Arguments)
-					} else {
-						out = append(out, videoResult(b))
-					}
-				} else if b.Type == schema.BlockToolResult {
-					out = append(out, buildFunctionCallOutputItem(b, d))
-				} else {
+				// Native video requests replay only through the scoped envelope.
+				if b.ClientVideo == nil {
 					out = append(out, map[string]any{
 						"type":      "function_call",
 						"call_id":   b.CallID,
 						"name":      b.Name,
 						"arguments": provider.SanitizeToolArgsJSON(b.Arguments),
 					})
+				}
+			case schema.BlockToolResult:
+				flushUserParts()
+				if b.ClientVideo == nil {
+					out = append(out, buildFunctionCallOutputItem(b, d))
+				} else if d.WireFormat == OpenAIWireFormat {
+					out = append(out, videoResult(b))
 				}
 			}
 		}

@@ -2,6 +2,7 @@ package schema
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -22,6 +23,21 @@ type VideoReference struct {
 	FileID  string `json:"file_id,omitempty"`
 	VideoID string `json:"video_id,omitempty"`
 }
+
+// ClientVideo ties a native read or metadata result to its originating Responses call.
+// Only the tool result carries Output. Keep the request immutable during execution.
+type ClientVideo struct {
+	Operation   VideoOperation  `json:"operation"`
+	ReplayScope string          `json:"replay_scope"`
+	Output      json.RawMessage `json:"output,omitempty"`
+}
+
+type VideoOperation string
+
+const (
+	VideoReadCall     VideoOperation = "video_read_call"
+	VideoMetadataCall VideoOperation = "video_metadata_call"
+)
 
 func (v VideoReference) Execution() string {
 	if v.FileID != "" {

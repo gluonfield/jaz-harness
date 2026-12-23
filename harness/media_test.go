@@ -36,7 +36,13 @@ func mediaServer(t *testing.T, output string) (*httptest.Server, <-chan string) 
 		if err != nil {
 			t.Error(err)
 		}
-		requests <- string(raw)
+		select {
+		case requests <- string(raw):
+		default:
+			t.Error("unexpected extra media request")
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
 		if count.Add(1) == 1 {
 			writeEvents(w, `{"type":"response.completed","response":{"id":"r1","status":"completed","output":`+string(compact)+`}}`)
 		} else {
@@ -115,7 +121,8 @@ func TestClientVideoRequestsAndOrderedReplay(t *testing.T) {
         {"type":"video_read_call","execution":"client","id":"v2","video_id":"clip","call_id":"b","status":"completed","compression":0.05,"start_seconds":1,"end_seconds":2,"modalities":["frames","audio"],"frames":{"fps":1,"crop":{"x":8,"y":0,"height":48,"width":64}}},
         {"type":"video_metadata_call","execution":"client","id":"v3","video_id":"unknown","call_id":"c"}
     ]`)
-	engine, th := openAIHarness(t, store.NewMemoryStore(), server, harness.Config{}, nil)
+	journal := store.NewMemoryStore()
+	engine, th := openAIHarness(t, journal, server, harness.Config{}, nil)
 	out, err := engine.RunTurn(t.Context(), harness.TurnRequest{
 		ThreadID: th.ID, Model: schema.OpenAIAstra63Model, Videos: []schema.VideoReference{{VideoID: "clip"}},
 		VideoReaders: map[string]harness.VideoReader{"clip": sampleReader{}},
@@ -149,6 +156,26 @@ func TestClientVideoRequestsAndOrderedReplay(t *testing.T) {
 		in[5].CallID != "b" || in[5].Type != "video_read_call_output" || in[5].Status != "completed" || !strings.Contains(string(in[5].Output), sampleWAV) || !strings.Contains(string(in[5].Output), `"timestamp_seconds":1`) ||
 		in[6].CallID != "c" || string(in[6].Output) != `"video is unavailable"` {
 		t.Fatal(second)
+	}
+
+	// Reusing authorized canonical history under a different credential must
+	// never forward the previous credential's native reads or decoded clips.
+	messages, err := journal.ListMessages(t.Context(), th.ID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := openai.New(openai.Config{BaseURL: server.URL, APIKey: "second-credential"})
+	_, err = other.Stream(t.Context(), provider.Request{
+		ThreadID: th.ID, Model: schema.OpenAIAstra63Model, Messages: messages,
+		HostedTools: []schema.HostedTool{{Type: "video_read", Config: map[string]any{"execution": "client"}}},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	replayed := <-requests
+	if !strings.Contains(replayed, "input_video_reference") || strings.Contains(replayed, "video_read_call") ||
+		strings.Contains(replayed, "video_metadata_call") || strings.Contains(replayed, sampleWAV) {
+		t.Fatal("native video exchange escaped its replay scope")
 	}
 }
 

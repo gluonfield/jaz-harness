@@ -24,7 +24,21 @@ type blockedExecution string
 func (b blockedExecution) Error() string   { return string(b) }
 func (blockedExecution) ExecutionBlocked() {}
 
-func (e *Engine) executeToolCalls(ctx context.Context, threadID string, epoch int64, model schema.ModelSpec, readers map[string]VideoReader, calls []schema.ContentBlock, progress *TurnProgress) ([]schema.ContentBlock, schema.Usage) {
+func (e *Engine) executeTool(ctx context.Context, th schema.Thread, readers map[string]VideoReader, call schema.ContentBlock) (tools.Result, *schema.ClientVideo, error) {
+	if call.ClientVideo != nil {
+		video := *call.ClientVideo
+		output, err := readVideo(ctx, readers, call)
+		video.Output = output
+		return tools.Result{}, &video, err
+	}
+	result, err := e.tools.ExecuteResult(ctx, call.Name, call.Arguments)
+	if err == nil && len(result.Audio) != 0 {
+		err = schema.LookupModel(th.Provider, th.Model).ValidateMedia(result.Audio, nil)
+	}
+	return result, nil, err
+}
+
+func (e *Engine) executeToolCalls(ctx context.Context, th schema.Thread, readers map[string]VideoReader, calls []schema.ContentBlock, progress *TurnProgress) ([]schema.ContentBlock, schema.Usage) {
 	results := make([]schema.ContentBlock, len(calls))
 	outcomes := make([]struct {
 		usage   schema.Usage
@@ -34,24 +48,14 @@ func (e *Engine) executeToolCalls(ctx context.Context, threadID string, epoch in
 	execute := func(i int, call schema.ContentBlock) {
 		var argsAny any
 		_ = json.Unmarshal(call.Arguments, &argsAny)
-		e.publishEvent(ctx, threadID, epoch, schema.EventToolCallStarted, map[string]any{
+		e.publishEvent(ctx, th.ID, th.TurnEpoch, schema.EventToolCallStarted, map[string]any{
 			"call_id":   call.CallID,
 			"tool":      call.Name,
 			"arguments": argsAny,
 			"status":    "running",
 		})
 		callCtx := tools.WithToolCallID(ctx, call.CallID)
-		var res tools.Result
-		var err error
-		var videoOutput json.RawMessage
-		if call.VideoOperation != "" {
-			videoOutput, err = readVideo(callCtx, readers, call)
-		} else {
-			res, err = e.tools.ExecuteResult(callCtx, call.Name, call.Arguments)
-			if err == nil {
-				err = model.ValidateMedia(res.Audio, nil)
-			}
-		}
+		res, video, err := e.executeTool(callCtx, th, readers, call)
 		out := res.Text
 		status := "completed"
 		if err != nil {
@@ -83,17 +87,16 @@ func (e *Engine) executeToolCalls(ctx context.Context, threadID string, epoch in
 		if len(res.Metadata) > 0 {
 			evPayload["metadata"] = res.Metadata
 		}
-		e.publishEvent(ctx, threadID, epoch, schema.EventToolCallResult, evPayload)
+		e.publishEvent(ctx, th.ID, th.TurnEpoch, schema.EventToolCallResult, evPayload)
 		results[i] = schema.ContentBlock{
-			Type:           schema.BlockToolResult,
-			CallID:         call.CallID,
-			Name:           call.Name,
-			Output:         out,
-			Images:         res.Images,
-			Audio:          res.Audio,
-			VideoOperation: call.VideoOperation,
-			VideoOutput:    videoOutput,
-			IsError:        err != nil,
+			Type:        schema.BlockToolResult,
+			CallID:      call.CallID,
+			Name:        call.Name,
+			Output:      out,
+			Images:      res.Images,
+			Audio:       res.Audio,
+			ClientVideo: video,
+			IsError:     err != nil,
 		}
 	}
 	for i, call := range calls {

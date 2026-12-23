@@ -48,17 +48,22 @@ func ScopeHistory(messages []schema.Message, scope string) []schema.Message {
 			}
 			message.Native = &native
 		} else {
-			message = canonicalReplay(message)
+			message = canonicalReplay(message, scope)
 		}
 		visible = append(visible, message)
 	}
 	return visible
 }
 
-func canonicalReplay(message schema.Message) schema.Message {
+func canonicalReplay(message schema.Message, scope string) schema.Message {
 	message.Native = nil
 	blocks := make([]schema.ContentBlock, 0, len(message.Blocks))
 	for _, block := range message.Blocks {
+		// Client video results are journaled in a separate tool message. They
+		// belong to the same native scope as the assistant's video request.
+		if block.ClientVideo != nil && (scope == "" || block.ClientVideo.ReplayScope != scope) {
+			continue
+		}
 		switch block.Type {
 		case schema.BlockThinking, schema.BlockRedactedThinking, schema.BlockHostedToolCall, schema.BlockHostedToolResult:
 			continue

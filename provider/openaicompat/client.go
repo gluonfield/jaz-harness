@@ -106,7 +106,7 @@ func (c *Client) buildRequestBody(req provider.Request) ([]byte, error) {
 	if strings.TrimSpace(req.Model) == "" {
 		return nil, errors.New("openaicompat: model is required")
 	}
-	messages := buildChatMessages(req.SystemPrompt, req.Messages)
+	messages := buildChatMessages(req.SystemPrompt, provider.ScopeHistory(req.Messages, ""))
 	payload := map[string]any{
 		"model":          req.Model,
 		"messages":       messages,

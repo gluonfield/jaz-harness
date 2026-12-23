@@ -1,6 +1,10 @@
 package responses
 
-import "github.com/gluonfield/jaz-harness/schema"
+import (
+	"errors"
+
+	"github.com/gluonfield/jaz-harness/schema"
+)
 
 func audioPart(a schema.AudioSource) map[string]any {
 	part := map[string]any{"type": "input_audio"}
@@ -26,8 +30,8 @@ func videoPart(v schema.VideoReference) map[string]any {
 }
 
 func videoResult(b schema.ContentBlock) map[string]any {
-	result := map[string]any{"type": b.VideoOperation + "_output", "execution": "client", "call_id": b.CallID, "output": b.VideoOutput}
-	if b.VideoOperation == "video_read_call" {
+	result := map[string]any{"type": string(b.ClientVideo.Operation) + "_output", "execution": "client", "call_id": b.CallID, "output": b.ClientVideo.Output}
+	if b.ClientVideo.Operation == schema.VideoReadCall {
 		result["status"] = "completed"
 	}
 	if b.IsError {
@@ -38,4 +42,21 @@ func videoResult(b schema.ContentBlock) map[string]any {
 
 func (item outputItem) clientVideoCall() bool {
 	return (item.Type == "video_read_call" || item.Type == "video_metadata_call") && item.Execution == "client"
+}
+
+func (item outputItem) validateVideo(mode string) error {
+	switch item.Type {
+	case "video_metadata_call", "video_read_call", "video_metadata_call_output", "video_read_call_output":
+		// Only hosted reads can omit execution.
+		if item.Type == "video_read_call" && item.Execution == "" {
+			item.Execution = "server"
+		}
+		if mode == "" || item.CallID == "" || item.Execution != mode {
+			return errors.New("unexpected video operation in Responses stream")
+		}
+		if item.Type == "video_read_call" && mode == "client" && item.Status != "completed" {
+			return errors.New("incomplete client video read")
+		}
+	}
+	return nil
 }

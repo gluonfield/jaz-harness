@@ -129,8 +129,7 @@ type ContentBlock struct {
 	Text            string           `json:"text,omitempty"`
 	Audio           []AudioSource    `json:"audio,omitempty"`
 	Videos          []VideoReference `json:"videos,omitempty"`
-	VideoOperation  string           `json:"video_operation,omitempty"`
-	VideoOutput     json.RawMessage  `json:"video_output,omitempty"`
+	ClientVideo     *ClientVideo     `json:"client_video,omitempty"`
 	Image           *ImageSource     `json:"image,omitempty"`
 	Images          []ImageSource    `json:"images,omitempty"`
 	Thinking        string           `json:"thinking,omitempty"`

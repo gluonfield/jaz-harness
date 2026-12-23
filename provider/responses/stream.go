@@ -243,18 +243,8 @@ func ParseSSE(r io.Reader, d Dialect, fallbackModel string, emit provider.Stream
 		if err := json.Unmarshal(raw, &item); err != nil {
 			return result, err
 		}
-		switch item.Type {
-		case "video_metadata_call", "video_read_call", "video_metadata_call_output", "video_read_call_output":
-			// A hosted video_read_call may omit execution. A client read must opt in explicitly.
-			if item.Type == "video_read_call" && item.Execution == "" {
-				item.Execution = "server"
-			}
-			if d.VideoExecution == "" || item.CallID == "" || item.Execution != d.VideoExecution {
-				return result, errors.New("unexpected video operation in Responses stream")
-			}
-			if item.clientVideoCall() && item.Type == "video_read_call" && item.Status != "completed" {
-				return result, errors.New("incomplete client video read")
-			}
+		if err := item.validateVideo(d.VideoExecution); err != nil {
+			return result, err
 		}
 		if isCompactionItemType(item.Type) && item.EncryptedContent == "" {
 			return result, errors.New("responses stream returned an empty encrypted compaction item")
@@ -538,7 +528,7 @@ func (item outputItem) blocks(raw json.RawMessage, isHosted func(callID, name st
 		if item.clientVideoCall() {
 			return []schema.ContentBlock{{
 				Type: schema.BlockToolCall, CallID: item.CallID, Name: name,
-				VideoOperation: item.Type, Arguments: append(json.RawMessage(nil), raw...),
+				ClientVideo: &schema.ClientVideo{Operation: schema.VideoOperation(item.Type)}, Arguments: append(json.RawMessage(nil), raw...),
 			}}, nil
 		}
 		detail := ""
